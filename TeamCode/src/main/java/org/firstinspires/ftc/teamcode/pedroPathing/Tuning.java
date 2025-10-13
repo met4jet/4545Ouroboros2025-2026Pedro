@@ -103,7 +103,6 @@ public class Tuning extends SelectableOpMode {
             throw new RuntimeException("Drawing failed " + e);
         }
     }
-
     public static void drawCurrentAndHistory() {
         Drawing.drawPoseHistory(poseHistory);
         drawCurrent();
@@ -177,7 +176,7 @@ class LocalizationTest extends OpMode {
  * @author Baron Henderson - 20077 The Indubitables
  * @version 1.0, 5/6/2024
  */
-class ForwardTuner extends OpMode {
+class Tuner extends OpMode {
     public static double DISTANCE = 48;
 
     @Override
