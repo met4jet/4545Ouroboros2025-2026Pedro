@@ -45,12 +45,10 @@ public class ThreadTeleOp extends ThreadTeleLib
         // --- Execute logic based on current state ---
         switch (currentDriveMode) {
             case ARCADE:
-                telemetry.addData("Mode", "Arcade Drive");
                 ArcadeDrive();
                 break;
 
             case FIELD_CENTRIC_HEADING_LOCK:
-                handleTagIDSelection();
                 FieldCentricHeadingLockDrive();
                 // If we lose the tag in this mode, drop back to Arcade
                 if (!isTargetVisible()) {
@@ -59,8 +57,6 @@ public class ThreadTeleOp extends ThreadTeleLib
                 break;
 
             case SEARCHING_FOR_TAG:
-                telemetry.addData("Mode", "Searching for Tag " + TARGET_TAG_ID);
-                telemetry.addData(">", "Move sticks to cancel search");
                 SearchForTagDrive();
                 // If the search finds the tag, switch to lock-on mode
                 if (isTargetVisible()) {
@@ -70,7 +66,7 @@ public class ThreadTeleOp extends ThreadTeleLib
         }
 
         // Run other subsystems
-        claw();
+        handleIntakeAndOuttake(); // Replaced claw() with this new method
 
         // Telemetry update
         loopTime = (System.nanoTime() - loopStartNanos) / 1e6; // Loop time in milliseconds
@@ -97,9 +93,6 @@ public class ThreadTeleOp extends ThreadTeleLib
         if (gamepad1.y && !yWasPressedLast) {
             if (currentDriveMode != DriveMode.SEARCHING_FOR_TAG) {
                 currentDriveMode = DriveMode.SEARCHING_FOR_TAG;
-                if (isTargetVisible()) {
-                    currentDriveMode = DriveMode.FIELD_CENTRIC_HEADING_LOCK;
-                }
             } else {
                 // If already searching, pressing Y again cancels it
                 currentDriveMode = DriveMode.ARCADE;
@@ -115,11 +108,6 @@ public class ThreadTeleOp extends ThreadTeleLib
         if (currentDriveMode == DriveMode.SEARCHING_FOR_TAG && driverInput) {
             currentDriveMode = DriveMode.ARCADE;
         }
-    }
-
-
-    private void handleTagIDSelection() {
-        TARGET_TAG_ID=20;
     }
 
     @Override

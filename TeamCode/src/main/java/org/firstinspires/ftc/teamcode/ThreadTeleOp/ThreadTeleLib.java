@@ -9,7 +9,6 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
-import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
@@ -17,7 +16,6 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
-import org.firstinspires.ftc.robotcore.external.stream.CameraStreamSource;
 import org.firstinspires.ftc.teamcode.ThreadHandler;
 import org.firstinspires.ftc.teamcode.robotControl.PIDController;
 import org.firstinspires.ftc.vision.VisionPortal;
@@ -31,16 +29,15 @@ import com.acmerobotics.dashboard.FtcDashboard;
 public abstract class ThreadTeleLib extends OpMode
 {
     // hardware + config variables
-    public Servo clawRight;
-    public Servo clawLeft;
-
     private DcMotor leftFront;
     private DcMotor leftBack;
     private DcMotor rightFront;
     private DcMotor rightBack;
+    private DcMotor intake;
+    private DcMotor outtake;
 
-    public ThreadHandler th_Claw;
-    public ThreadHandler th_Launcher;
+    public ThreadHandler th_Intake;
+    public ThreadHandler th_Outtake; // Renamed to match outake motor
 
     private IMU imu;
     private AprilTagProcessor aprilTag;
@@ -65,20 +62,34 @@ public abstract class ThreadTeleLib extends OpMode
     @Override
     public void init()
     {
-        // Init everything but April Tag
+        // Initialize Dashboard and Telemetry first
+        dashboard = FtcDashboard.getInstance();
+        telemetry = new MultipleTelemetry(telemetry, dashboard.getTelemetry());
+
+        // Init hardware
         leftFront = hardwareMap.get(DcMotor.class, "leftFront");
         leftBack = hardwareMap.get(DcMotor.class, "leftBack");
         rightFront = hardwareMap.get(DcMotor.class, "rightFront");
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
+        intake = hardwareMap.get(DcMotor.class, "intake");
+        outtake = hardwareMap.get(DcMotor.class, "outtake");
+
         leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.FORWARD);
+
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        th_Claw = new ThreadHandler();
+        intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+
+
+        th_Intake = new ThreadHandler();
+        th_Outtake = new ThreadHandler(); // Initialize the second thread handler
+
         imu = hardwareMap.get(IMU.class, "imu");
         IMU.Parameters parameters = new IMU.Parameters(new RevHubOrientationOnRobot(
                 RevHubOrientationOnRobot.LogoFacingDirection.UP,
@@ -88,9 +99,7 @@ public abstract class ThreadTeleLib extends OpMode
         initAprilTag();
         headingPidController = new PIDController(HEADING_KP, HEADING_KI, HEADING_KD, 10);
         headingPidController.setMaxIntSum(MAX_INTEGRAL_SUM_HEADING);
-
-        dashboard = FtcDashboard.getInstance();
-        telemetry = new MultipleTelemetry(telemetry, dashboard.getTelemetry());    }
+    }
 
     private void initAprilTag() {
         // Init April Tag
@@ -101,16 +110,59 @@ public abstract class ThreadTeleLib extends OpMode
                 .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
                 .addProcessor(aprilTag)
                 .build();
-        FtcDashboard.getInstance().startCameraStream((CameraStreamSource) aprilTag, 0);
+        // Correct way to start stream, without the unnecessary cast
+        FtcDashboard.getInstance().startCameraStream(visionPortal, 20);
     }
-    // Claw Threads
-    Thread clawOpen = new Thread(() -> { ElapsedTime time = new ElapsedTime(); time.reset(); while(time.milliseconds() < 300) { clawRight.setPosition(1); clawLeft.setPosition(1); } });
-    Thread clawClose = new Thread(() -> { ElapsedTime time = new ElapsedTime(); time.reset(); while(time.milliseconds() < 300) { clawRight.setPosition(0); clawLeft.setPosition(0); } });
+
+    // --- Intake/Outtake Threads ---
+    // These threads define timed actions. For continuous control, we'll use a direct method.
+    Thread runIntakeFor1Sec = new Thread(() -> {
+        ElapsedTime time = new ElapsedTime();
+        intake.setPower(1.0);
+        time.reset();
+        while(time.seconds() < 1.0) {
+            // Wait
+        }
+        intake.setPower(0);
+    });
+
+    Thread runOuttakeFor1Sec = new Thread(() -> {
+        ElapsedTime time = new ElapsedTime();
+        outtake.setPower(1.0);
+        time.reset();
+        while(time.seconds() < 1.0) {
+            // Wait
+        }
+        outtake.setPower(0);
+    });
+
+    // --- Intake/Outtake Direct Control Method ---
+    // This method will be called repeatedly from the main loop in ThreadTeleOp
+    public void handleIntakeAndOuttake() {
+        // Gamepad 2 'A' runs intake forward, 'B' runs it backward
+        if (gamepad2.a) {
+            intake.setPower(1.0);
+        } else if (gamepad2.b) {
+            intake.setPower(-1.0);
+        } else {
+            intake.setPower(0);
+        }
+
+        // Gamepad 2 'X' runs outtake forward, 'Y' runs it backward
+        if (gamepad2.x) {
+            outtake.setPower(1.0);
+        } else if (gamepad2.y) {
+            outtake.setPower(-1.0);
+        } else {
+            outtake.setPower(0);
+        }
+    }
 
 
     // Arcade Drive
     public void ArcadeDrive()
     {
+        telemetry.addData("Mode", "Arcade Drive");
         double right_stick_x = gamepad1.right_stick_x;
         double left_stick_x = gamepad1.left_stick_x;
         double left_stick_y = -gamepad1.left_stick_y;
@@ -124,9 +176,9 @@ public abstract class ThreadTeleLib extends OpMode
         rightBack.setPower((left_stick_y + left_stick_x) - right_stick_x);
     }
 
-    // ... (FieldCentricHeadingLockDrive is unchanged) ...
     @RequiresApi(api = Build.VERSION_CODES.N)
     public void FieldCentricHeadingLockDrive() {
+        telemetry.addData("Mode", "Field Centric Heading Lock");
         double tagBearingError = 5;
         boolean targetVisible = false;
         if (TARGET_TAG_ID != NO_TAG_SELECTED) {
@@ -183,35 +235,24 @@ public abstract class ThreadTeleLib extends OpMode
         rightFront.setPower(rightFrontPower);
         leftBack.setPower(leftBackPower);
         rightBack.setPower(rightBackPower);
-        telemetry.addData("Mode", "Field Centric Heading Lock");
         telemetry.addData("Target ID", TARGET_TAG_ID == NO_TAG_SELECTED ? "None" : TARGET_TAG_ID);
         telemetry.addData("Target Visible", targetVisible);
         telemetry.addData("Turn Correction", "%.2f", turnCorrection);
     }
 
-    /**
-     * NEW METHOD: Rotates the robot at a fixed speed until a tag is found.
-     */
     public void SearchForTagDrive() {
-        // Set motors to rotate the robot
-        // Positive power to the left side and negative to the right makes it turn right.
-            leftFront.setPower(SEARCH_ROTATE_SPEED);
-            leftBack.setPower(SEARCH_ROTATE_SPEED);
-            rightFront.setPower(-SEARCH_ROTATE_SPEED);
-            rightBack.setPower(-SEARCH_ROTATE_SPEED);
-            telemetry.addData("Tag Detected", isTargetVisible());
-            telemetry.update();
+        telemetry.addData("Mode", "Searching for Tag");
+        leftFront.setPower(SEARCH_ROTATE_SPEED);
+        leftBack.setPower(SEARCH_ROTATE_SPEED);
+        rightFront.setPower(-SEARCH_ROTATE_SPEED);
+        rightBack.setPower(-SEARCH_ROTATE_SPEED);
+        telemetry.addData("Tag Detected", isTargetVisible());
     }
 
-    /**
-     * NEW HELPER METHOD: Publicly accessible check for target visibility.
-     * @return true if the currently selected TARGET_TAG_ID is visible.
-     */
     public boolean isTargetVisible() {
         if (TARGET_TAG_ID == NO_TAG_SELECTED) {
             return false;
         }
-        // Get the fresh list of detections
         List<AprilTagDetection> currentDetections = aprilTag.getDetections();
         for (AprilTagDetection detection : currentDetections) {
             if (detection.metadata != null && detection.id == TARGET_TAG_ID) {
@@ -221,27 +262,22 @@ public abstract class ThreadTeleLib extends OpMode
         return false; // Didn't find it
     }
 
-
-    public void claw()
-    {
-        // ... (claw() method is unchanged) ...
-        if (gamepad1.a) { th_Claw.queue(clawOpen); }
-        if (gamepad1.b) { th_Claw.queue(clawClose); }
-    }
-
     private void stopMotors() {
-        // ... (stopMotors() is unchanged) ...
         leftFront.setPower(0);
         leftBack.setPower(0);
         rightFront.setPower(0);
         rightBack.setPower(0);
+        intake.setPower(0);
+        outtake.setPower(0); // Also stop outtake motor
     }
 
     @Override
     public void stop()
     {
-        // ... (stop() is unchanged) ...
-        th_Claw.th_kill();
+        th_Intake.th_kill();
+        if (th_Outtake != null) { // Check for null in case it was named differently before
+            th_Outtake.th_kill();
+        }
         stopMotors();
         if (visionPortal != null) {
             visionPortal.close();
