@@ -52,7 +52,7 @@ public class Tuning extends SelectableOpMode {
         super("Select a Tuning OpMode", s -> {
             s.folder("Localization", l -> {
                 l.add("Localization Test", LocalizationTest::new);
-                l.add("Forward Tuner", ForwardTuner::new);
+                l.add("Forward Tuner", ForwardVelocityTuner::new);
                 l.add("Lateral Tuner", LateralTuner::new);
                 l.add("Turn Tuner", TurnTuner::new);
             });

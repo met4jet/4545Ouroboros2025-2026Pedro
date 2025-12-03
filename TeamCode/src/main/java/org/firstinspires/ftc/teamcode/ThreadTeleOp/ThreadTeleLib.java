@@ -1,83 +1,79 @@
 package org.firstinspires.ftc.teamcode.ThreadTeleOp;
 
-import android.os.Build;
-import androidx.annotation.RequiresApi;
-
+import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
-
-import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.YawPitchRollAngles;
-import org.firstinspires.ftc.teamcode.ThreadHandler;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.robotControl.PIDController;
-import org.firstinspires.ftc.vision.VisionPortal;
-import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
-import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
 
-import java.util.List;
+@Config
+public abstract class ThreadTeleLib extends OpMode {
 
-import com.acmerobotics.dashboard.FtcDashboard;
+    // --- Hardware Devices ---
+    protected DcMotor leftFront, leftBack, rightFront, rightBack, intake, outtake;
+    protected Limelight3A limelight;
+    protected IMU imu;
 
-public abstract class ThreadTeleLib extends OpMode
-{
-    // hardware + config variables
-    private DcMotor leftFront;
-    private DcMotor leftBack;
-    private DcMotor rightFront;
-    private DcMotor rightBack;
-    private DcMotor intake;
-    private DcMotor outtake;
+    // --- Controllers ---
+    protected PIDController headingPidController;
 
-    public ThreadHandler th_Intake;
-    public ThreadHandler th_Outtake; // Renamed to match outake motor
+    // --- Vision & Drive Constants ---
+    public static double STEER_KP = 0.03;
+    public static double STEER_KI = 0.0;
+    public static double STEER_KD = 0.003;
+    public static double MAX_AUTO_STEER = 0.5;
+    public static double CAMERA_PITCH_DEGREES = 20.0; // Angle of the camera relative to the ground
+    public static double LAUNCH_HEIGHT_INCHES = 12.0; // Height of the shooter from the ground
+    public static double HOOP_HEIGHT_INCHES = 30.0; // Height of the target hoop
 
-    private IMU imu;
-    private AprilTagProcessor aprilTag;
-    private VisionPortal visionPortal;
+    // --- Shooter Ballistics ---
+    public static double LAUNCH_ANGLE_DEGREES = 45.0;
+    public static double SHOOTER_WHEEL_DIAMETER_INCHES = 4.0;
+    public static double SHOOTER_MOTOR_MAX_RPM = 312;
+    public static double SHOOTER_MOTOR_GEAR_RATIO = 1.0;
+    public static double DEFAULT_SHOOTER_POWER = -1;
+    public static double GRAVITY_INCHES_PER_SEC_SQ = 386.09;
 
-    private FtcDashboard dashboard;
-
-    private PIDController headingPidController;
-    public int TARGET_TAG_ID = 20;
-    private final int NO_TAG_SELECTED = -1;
-    private final double HEADING_KP = 0.03;
-    private final double HEADING_KI = 0.001;
-    private final double HEADING_KD = 0.005;
-    private final double MAX_INTEGRAL_SUM_HEADING = 0.25;
-    private final double MAX_AUTO_TURN_SPEED = 0.7;
-    private final double HEADING_TARGET_DEGREES = 0.0;
-
-    // New configuration for search mode
-    private final double SEARCH_ROTATE_SPEED = 0.2; // Speed at which to rotate when searching
-
+    // --- Control Hub Orientation (Internal IMU) ---
+    // Adjust these to match how your Control Hub is mounted on the robot.
+    public static RevHubOrientationOnRobot.LogoFacingDirection LOGO_DIR = RevHubOrientationOnRobot.LogoFacingDirection.UP;
+    public static RevHubOrientationOnRobot.UsbFacingDirection USB_DIR = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
 
     @Override
-    public void init()
-    {
-        // Initialize Dashboard and Telemetry first
-        dashboard = FtcDashboard.getInstance();
-        telemetry = new MultipleTelemetry(telemetry, dashboard.getTelemetry());
+    public void init() {
+        telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        // Init hardware
+        // --- Hardware Mapping ---
         leftFront = hardwareMap.get(DcMotor.class, "leftFront");
         leftBack = hardwareMap.get(DcMotor.class, "leftBack");
         rightFront = hardwareMap.get(DcMotor.class, "rightFront");
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
         intake = hardwareMap.get(DcMotor.class, "intake");
         outtake = hardwareMap.get(DcMotor.class, "outtake");
+        limelight = hardwareMap.get(Limelight3A.class, "limelight");
+        imu = hardwareMap.get(IMU.class, "imu");
 
+
+        // --- Limelight Configuration ---
+        limelight.setPollRateHz(100); // Poll data 100 times per second
+        limelight.start(); // Start the Limelight
+        limelight.pipelineSwitch(0); // Switch to pipeline 0 (BluePipeline)
+
+        // --- Motor & Sensor Configuration ---
+        // Standard Mecanum configuration
         leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
-        leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
+        leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
-        rightBack.setDirection(DcMotorSimple.Direction.FORWARD);
+        rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
 
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -86,201 +82,200 @@ public abstract class ThreadTeleLib extends OpMode
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
+        // --- Internal IMU Configuration ---
+        imu.initialize(
+                new IMU.Parameters(
+                        new RevHubOrientationOnRobot(
+                                RevHubOrientationOnRobot.LogoFacingDirection.LEFT,
+                                RevHubOrientationOnRobot.UsbFacingDirection.UP
+                        )
+                )
+        );
 
-        th_Intake = new ThreadHandler();
-        th_Outtake = new ThreadHandler(); // Initialize the second thread handler
+        headingPidController = new PIDController(STEER_KP, STEER_KI, STEER_KD, 100);
 
-        imu = hardwareMap.get(IMU.class, "imu");
-        IMU.Parameters parameters = new IMU.Parameters(new RevHubOrientationOnRobot(
-                RevHubOrientationOnRobot.LogoFacingDirection.UP,
-                RevHubOrientationOnRobot.UsbFacingDirection.FORWARD));
-        imu.initialize(parameters);
-        imu.resetYaw();
-        initAprilTag();
-        headingPidController = new PIDController(HEADING_KP, HEADING_KI, HEADING_KD, 10);
-        headingPidController.setMaxIntSum(MAX_INTEGRAL_SUM_HEADING);
+        telemetry.addLine("Robot Initialized Successfully");
+        telemetry.update();
     }
 
-    private void initAprilTag() {
-        // Init April Tag
-        aprilTag = new AprilTagProcessor.Builder()
-                .setOutputUnits(DistanceUnit.INCH, AngleUnit.DEGREES)
-                .build();
-        visionPortal = new VisionPortal.Builder()
-                .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
-                .addProcessor(aprilTag)
-                .build();
-        // Correct way to start stream, without the unnecessary cast
-        FtcDashboard.getInstance().startCameraStream(visionPortal, 20);
+    protected void runArcadeDrive() {
+        telemetry.addData("Drive Mode", "Arcade");
+        double y = -gamepad1.left_stick_y;
+        double x = gamepad1.left_stick_x;
+        double rx = gamepad1.right_stick_x;
+        applyDrivePowers(x, y, rx);
+        updateLimelightTelemetry();
     }
 
-    // --- Intake/Outtake Threads ---
-    // These threads define timed actions. For continuous control, we'll use a direct method.
-    Thread runIntakeFor1Sec = new Thread(() -> {
-        ElapsedTime time = new ElapsedTime();
-        intake.setPower(1.0);
-        time.reset();
-        while(time.seconds() < 1.0) {
-            // Wait
-        }
-        intake.setPower(0);
-    });
+    protected void runSearchMode() {
+        telemetry.addData("Drive Mode", "Searching");
 
-    Thread runOuttakeFor1Sec = new Thread(() -> {
-        ElapsedTime time = new ElapsedTime();
-        outtake.setPower(1.0);
-        time.reset();
-        while(time.seconds() < 1.0) {
-            // Wait
-        }
-        outtake.setPower(0);
-    });
-
-    // --- Intake/Outtake Direct Control Method ---
-    // This method will be called repeatedly from the main loop in ThreadTeleOp
-    public void handleIntakeAndOuttake() {
-        // Gamepad 2 'A' runs intake forward, 'B' runs it backward
-        if (gamepad2.a) {
-            intake.setPower(1.0);
-        } else if (gamepad2.b) {
-            intake.setPower(-1.0);
+        if (isTargetVisible()) {
+            // Target found, stop moving.
+            applyDrivePowers(0, 0, 0);
+            telemetry.addData("Search", "Target Acquired - Stopping");
         } else {
-            intake.setPower(0);
+            // No target, spin to find it.
+            // 0.3 is a safe searching speed. 1.0 is very fast.
+            applyDrivePowers(0, 0, 0.5);
+            telemetry.addData("Search", "Scanning...");
+        }
+        updateLimelightTelemetry();
+    }
+
+    protected void runFieldCentricHeadingLockDrive() {
+        telemetry.addData("Drive Mode", "Field-Centric Heading Lock");
+        double turnCorrection = 0.0;
+
+        // Check if we have a valid target for auto-alignment
+        LLResult result = limelight.getLatestResult();
+        boolean validTarget = (result != null && result.isValid());
+
+        if (validTarget) {
+            double targetError = result.getTx(); // Horizontal offset in degrees
+            headingPidController.setConstants(STEER_KP, STEER_KI, STEER_KD);
+            turnCorrection = headingPidController.update(targetError);
+            turnCorrection = Range.clip(turnCorrection, -MAX_AUTO_STEER, MAX_AUTO_STEER);
+            telemetry.addData("Target Error (tx)", "%.2f", targetError);
         }
 
-        // Gamepad 2 'X' runs outtake forward, 'Y' runs it backward
+        double y = -gamepad1.left_stick_y;
+        double x = gamepad1.left_stick_x;
+        double rx = gamepad1.right_stick_x;
+
+        // Field Centric Calculation
+        double botHeading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
+        double rotX = x * Math.cos(-botHeading) - y * Math.sin(-botHeading);
+        double rotY = x * Math.sin(-botHeading) + y * Math.cos(-botHeading);
+
+        // Override manual turn if we are auto-aligning and not manually steering
+        double finalTurn = (Math.abs(rx) > 0.1) ? rx : turnCorrection;
+
+        double denominator = Math.max(Math.abs(rotY) + Math.abs(rotX) + Math.abs(finalTurn), 1);
+        leftFront.setPower((rotY + rotX + finalTurn) / denominator);
+        leftBack.setPower((rotY - rotX + finalTurn) / denominator);
+        rightFront.setPower((rotY - rotX - finalTurn) / denominator);
+        rightBack.setPower((rotY + rotX - finalTurn) / denominator);
+
+        telemetry.addData("Target Visible", validTarget);
+        telemetry.addData("Turn Correction", "%.2f", turnCorrection);
+        updateLimelightTelemetry();
+    }
+
+    // Helper to apply powers to motors
+    private void applyDrivePowers(double x, double y, double rx) {
+        double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
+        leftFront.setPower((y + x + rx) / denominator);
+        leftBack.setPower((y - x + rx) / denominator);
+        rightFront.setPower((y - x - rx) / denominator);
+        rightBack.setPower((y + x - rx) / denominator);
+    }
+
+    protected void handleMechanisms() {
+        // Intake
+        if (gamepad2.a) intake.setPower(1.0);
+        else if (gamepad2.b) intake.setPower(-1.0);
+        else intake.setPower(0);
+
+        // Outtake / Shooter
         if (gamepad2.x) {
-            outtake.setPower(1.0);
+            double shooterPower = DEFAULT_SHOOTER_POWER;
+            LLResult result = limelight.getLatestResult();
+
+            if (result != null && result.isValid()) {
+                double ty = result.getTy();
+                double distance = getDistanceToTarget(ty);
+                double calculatedPower = calculateShooterPower(distance, HOOP_HEIGHT_INCHES, LAUNCH_HEIGHT_INCHES);
+
+                // Only use calculated power if it's a valid number
+                if (!Double.isNaN(calculatedPower) && calculatedPower != 0) {
+                    shooterPower = calculatedPower;
+                    telemetry.addData("Shooter", "Auto Power");
+                }
+                telemetry.addData("Distance to Target", "%.2f in", distance);
+            } else {
+                 telemetry.addData("Shooter", "Default Power");
+            }
+
+            telemetry.addData("Shooter Power", "%.2f", shooterPower);
+            outtake.setPower(shooterPower);
         } else if (gamepad2.y) {
-            outtake.setPower(-1.0);
+            outtake.setPower(1.0); // Manual reverse
         } else {
             outtake.setPower(0);
         }
     }
 
+    // --- Limelight & Ballistics Helpers ---
 
-    // Arcade Drive
-    public void ArcadeDrive()
-    {
-        telemetry.addData("Mode", "Arcade Drive");
-        double right_stick_x = gamepad1.right_stick_x;
-        double left_stick_x = gamepad1.left_stick_x;
-        double left_stick_y = -gamepad1.left_stick_y;
-        if (Math.abs(left_stick_x) < 0.1 && Math.abs(right_stick_x) < 0.1 && Math.abs(left_stick_y) < 0.1) {
-            stopMotors();
-            return;
-        }
-        leftFront.setPower((left_stick_y + left_stick_x) + right_stick_x);
-        leftBack.setPower((left_stick_y - left_stick_x) + right_stick_x);
-        rightFront.setPower((left_stick_y - left_stick_x) - right_stick_x);
-        rightBack.setPower((left_stick_y + left_stick_x) - right_stick_x);
-    }
+    // Provide detailed telemetry from Limelight
+    private void updateLimelightTelemetry() {
+        LLResult result = limelight.getLatestResult();
+        if (result != null && result.isValid()) {
+            telemetry.addData("LL tx", "%.2f", result.getTx());
+            telemetry.addData("LL ty", "%.2f", result.getTy());
 
-    @RequiresApi(api = Build.VERSION_CODES.N)
-    public void FieldCentricHeadingLockDrive() {
-        telemetry.addData("Mode", "Field Centric Heading Lock");
-        double tagBearingError = 5;
-        boolean targetVisible = false;
-        if (TARGET_TAG_ID != NO_TAG_SELECTED) {
-            List<AprilTagDetection> currentDetections = aprilTag.getDetections();
-            for (AprilTagDetection detection : currentDetections) {
-                if (detection.metadata != null && detection.id == TARGET_TAG_ID) {
-                    targetVisible = true;
-                    tagBearingError = detection.ftcPose.bearing;
-                    break;
-                }
+            // Tell Limelight robot heading for MegaTag2
+            double robotYaw = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
+            limelight.updateRobotOrientation(robotYaw);
+
+            Pose3D botpose = result.getBotpose_MT2();
+            if (botpose != null) {
+                telemetry.addData("MT2 Pos", "X:%.2f, Y:%.2f", botpose.getPosition().x, botpose.getPosition().y);
             }
-        }
-        double turnCorrection = 0;
-        if (targetVisible) {
-            turnCorrection = headingPidController.update(tagBearingError - HEADING_TARGET_DEGREES);
-            turnCorrection = Range.clip(turnCorrection, -MAX_AUTO_TURN_SPEED, MAX_AUTO_TURN_SPEED);
         } else {
-            headingPidController.resetDerivative();
-            headingPidController.setIntegralSum(0);
+            telemetry.addData("Limelight", "No Targets");
         }
-        double y = -gamepad1.left_stick_y;
-        double x = gamepad1.left_stick_x;
-        double rx = gamepad1.right_stick_x;
-        if (Math.abs(y) < 0.1 && Math.abs(x) < 0.1 && Math.abs(rx) < 0.1 && Math.abs(turnCorrection) < 0.05) {
-            stopMotors();
-            return;
-        }
-        YawPitchRollAngles orientation = imu.getRobotYawPitchRollAngles();
-        double botHeadingRadians = orientation.getYaw(AngleUnit.RADIANS);
-        double rotX = x * Math.cos(-botHeadingRadians) - y * Math.sin(-botHeadingRadians);
-        double rotY = x * Math.sin(-botHeadingRadians) + y * Math.cos(-botHeadingRadians);
-        double combinedTurn = rx;
-        if (targetVisible) {
-            if (Math.abs(rx) > 0.1) {
-                combinedTurn = rx;
-            } else {
-                combinedTurn = turnCorrection;
-            }
-        }
-        double leftFrontPower  = rotY + rotX + combinedTurn;
-        double rightFrontPower = rotY - rotX - combinedTurn;
-        double leftBackPower   = rotY - rotX + combinedTurn;
-        double rightBackPower  = rotY + rotX - combinedTurn;
-        double max = Math.max(Math.abs(leftFrontPower), Math.abs(rightFrontPower));
-        max = Math.max(max, Math.abs(leftBackPower));
-        max = Math.max(max, Math.abs(rightBackPower));
-        if (max > 1.0) {
-            leftFrontPower  /= max;
-            rightFrontPower /= max;
-            leftBackPower   /= max;
-            rightBackPower  /= max;
-        }
-        leftFront.setPower(leftFrontPower);
-        rightFront.setPower(rightFrontPower);
-        leftBack.setPower(leftBackPower);
-        rightBack.setPower(rightBackPower);
-        telemetry.addData("Target ID", TARGET_TAG_ID == NO_TAG_SELECTED ? "None" : TARGET_TAG_ID);
-        telemetry.addData("Target Visible", targetVisible);
-        telemetry.addData("Turn Correction", "%.2f", turnCorrection);
     }
 
-    public void SearchForTagDrive() {
-        telemetry.addData("Mode", "Searching for Tag");
-        leftFront.setPower(SEARCH_ROTATE_SPEED);
-        leftBack.setPower(SEARCH_ROTATE_SPEED);
-        rightFront.setPower(-SEARCH_ROTATE_SPEED);
-        rightBack.setPower(-SEARCH_ROTATE_SPEED);
-        telemetry.addData("Tag Detected", isTargetVisible());
+    private boolean isTargetVisible() {
+        LLResult result = limelight.getLatestResult();
+        return (result != null && result.isValid());
     }
 
-    public boolean isTargetVisible() {
-        if (TARGET_TAG_ID == NO_TAG_SELECTED) {
-            return false;
-        }
-        List<AprilTagDetection> currentDetections = aprilTag.getDetections();
-        for (AprilTagDetection detection : currentDetections) {
-            if (detection.metadata != null && detection.id == TARGET_TAG_ID) {
-                return true; // Found it
-            }
-        }
-        return false; // Didn't find it
+    private double getDistanceToTarget(double ty) {
+        double totalAngleRad = Math.toRadians(CAMERA_PITCH_DEGREES + ty);
+        return (HOOP_HEIGHT_INCHES - LAUNCH_HEIGHT_INCHES) / Math.tan(totalAngleRad);
     }
 
-    private void stopMotors() {
-        leftFront.setPower(0);
-        leftBack.setPower(0);
-        rightFront.setPower(0);
-        rightBack.setPower(0);
-        intake.setPower(0);
-        outtake.setPower(0); // Also stop outtake motor
+    // Full Ballistic Calculation
+    private double calculateShooterPower(double targetDistance, double targetHeight, double launchHeight) {
+        double dy = targetHeight - launchHeight;
+        double launchVelocity = calculateLaunchVelocity(targetDistance, dy);
+        return convertVelocityToMotorPower(launchVelocity);
+    }
+
+    private double calculateLaunchVelocity(double dx, double dy) {
+        double launchAngleRad = Math.toRadians(LAUNCH_ANGLE_DEGREES);
+        double term1 = GRAVITY_INCHES_PER_SEC_SQ * dx * dx;
+        double term2 = 2 * Math.cos(launchAngleRad) * Math.cos(launchAngleRad) * (dx * Math.tan(launchAngleRad) - dy);
+
+        if (term2 <= 0) return 0.0; // Target unreachable with this angle
+        return Math.sqrt(term1 / term2);
+    }
+
+    private double convertVelocityToMotorPower(double launchVelocityInchesPerSec) {
+        double wheelCircumference = SHOOTER_WHEEL_DIAMETER_INCHES * Math.PI;
+        double wheelRotationsPerSec = launchVelocityInchesPerSec / wheelCircumference;
+        double motorRotationsPerSec = wheelRotationsPerSec * SHOOTER_MOTOR_GEAR_RATIO;
+        double motorRpm = motorRotationsPerSec * 60.0;
+
+        if (SHOOTER_MOTOR_MAX_RPM == 0) return 0;
+        // Power is usually -1.0 to 1.0. Assuming negative is shooting direction based on default.
+        // Note: You might need to flip the sign depending on your specific motor wiring.
+        // The logic below returns a positive magnitude ratio (0 to 1).
+        double powerMagnitude = Range.clip(motorRpm / SHOOTER_MOTOR_MAX_RPM, 0, 1.0);
+
+        // Return negative power since default was negative
+        return -powerMagnitude;
     }
 
     @Override
-    public void stop()
-    {
-        th_Intake.th_kill();
-        if (th_Outtake != null) { // Check for null in case it was named differently before
-            th_Outtake.th_kill();
-        }
-        stopMotors();
-        if (visionPortal != null) {
-            visionPortal.close();
-        }
+    public void stop() {
+        leftFront.setPower(0); leftBack.setPower(0); rightFront.setPower(0); rightBack.setPower(0);
+        intake.setPower(0); outtake.setPower(0);
+        limelight.stop();
+        telemetry.addLine("Robot Stopped");
+        telemetry.update();
     }
 }
