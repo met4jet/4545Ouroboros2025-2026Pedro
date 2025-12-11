@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.ThreadTeleOp;
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
@@ -15,7 +16,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.robotControl.PIDController;
 
-@Config
+@Configurable
 public abstract class ThreadTeleLib extends OpMode {
 
     // --- Hardware Devices ---
@@ -134,7 +135,7 @@ public abstract class ThreadTeleLib extends OpMode {
         if (validTarget) {
             double targetError = result.getTx(); // Horizontal offset in degrees
             headingPidController.setConstants(STEER_KP, STEER_KI, STEER_KD);
-            turnCorrection = headingPidController.update(targetError);
+            turnCorrection = headingPidController.update(-targetError);
             turnCorrection = Range.clip(turnCorrection, -MAX_AUTO_STEER, MAX_AUTO_STEER);
             telemetry.addData("Target Error (tx)", "%.2f", targetError);
         }
