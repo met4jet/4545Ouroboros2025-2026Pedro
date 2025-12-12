@@ -9,12 +9,15 @@ import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.robotControl.PIDController;
+
+import java.util.HashMap;
 
 @Configurable
 public abstract class ThreadTeleLib extends OpMode {
@@ -32,49 +35,57 @@ public abstract class ThreadTeleLib extends OpMode {
     public static double STEER_KI = 0.0;
     public static double STEER_KD = 0.003;
     public static double MAX_AUTO_STEER = 0.5;
-    public static double CAMERA_PITCH_DEGREES = 20.0; // Angle of the camera relative to the ground
-    public static double LAUNCH_HEIGHT_INCHES = 12.0; // Height of the shooter from the ground
-    public static double HOOP_HEIGHT_INCHES = 30.0; // Height of the target hoop
 
-    // --- Shooter Ballistics ---
-    public static double LAUNCH_ANGLE_DEGREES = 45.0;
+    public static double CAMERA_PITCH_DEGREES = 20.0;
+    public static double LAUNCH_HEIGHT_INCHES = 11.0;
+    public static double HOOP_HEIGHT_INCHES = 30.0;
+
+    public static double DEFAULT_SHOOTER_POWER = 1;
+    public static double LAUNCH_ANGLE_DEGREES = 70;
     public static double SHOOTER_WHEEL_DIAMETER_INCHES = 4.0;
-    public static double SHOOTER_MOTOR_MAX_RPM = 312;
+    public static double SHOOTER_MOTOR_MAX_RPM = 6000;
     public static double SHOOTER_MOTOR_GEAR_RATIO = 1.0;
-    public static double DEFAULT_SHOOTER_POWER = -1;
     public static double GRAVITY_INCHES_PER_SEC_SQ = 386.09;
 
-    // --- Control Hub Orientation (Internal IMU) ---
-    // Adjust these to match how your Control Hub is mounted on the robot.
-    public static RevHubOrientationOnRobot.LogoFacingDirection LOGO_DIR = RevHubOrientationOnRobot.LogoFacingDirection.UP;
-    public static RevHubOrientationOnRobot.UsbFacingDirection USB_DIR = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
+    // --------------------------
+    // Lookup table for power at distances (inches)
+    // --------------------------
+    HashMap<Integer, Double> powerTable = new HashMap<Integer, Double>() {{
+        put(20, 0.90);
+        put(30, 0.75);
+        put(40, 0.60);
+        put(50, 0.50);
+        put(60, 0.40);
+        put(70, 0.30);
+    }};
+
+    public static RevHubOrientationOnRobot.LogoFacingDirection LOGO_DIR =
+            RevHubOrientationOnRobot.LogoFacingDirection.UP;
+    public static RevHubOrientationOnRobot.UsbFacingDirection USB_DIR =
+            RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
 
     @Override
     public void init() {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        // --- Hardware Mapping ---
         leftFront = hardwareMap.get(DcMotor.class, "leftFront");
         leftBack = hardwareMap.get(DcMotor.class, "leftBack");
         rightFront = hardwareMap.get(DcMotor.class, "rightFront");
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
         intake = hardwareMap.get(DcMotor.class, "intake");
-        outtake = hardwareMap.get(DcMotor.class, "outtake");
+        outtake = hardwareMap.get(DcMotorEx.class, "outtake");
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         imu = hardwareMap.get(IMU.class, "imu");
 
+        limelight.setPollRateHz(100);
+        limelight.start();
+        limelight.pipelineSwitch(0);
 
-        // --- Limelight Configuration ---
-        limelight.setPollRateHz(100); // Poll data 100 times per second
-        limelight.start(); // Start the Limelight
-        limelight.pipelineSwitch(0); // Switch to pipeline 0 (BluePipeline)
-
-        // --- Motor & Sensor Configuration ---
-        // Standard Mecanum configuration
         leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
+        outtake.setDirection(DcMotorEx.Direction.REVERSE);
 
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -83,7 +94,6 @@ public abstract class ThreadTeleLib extends OpMode {
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // --- Internal IMU Configuration ---
         imu.initialize(
                 new IMU.Parameters(
                         new RevHubOrientationOnRobot(
@@ -99,6 +109,8 @@ public abstract class ThreadTeleLib extends OpMode {
         telemetry.update();
     }
 
+    // DRIVE MODES ==================================================================
+
     protected void runArcadeDrive() {
         telemetry.addData("Drive Mode", "Arcade");
         double y = -gamepad1.left_stick_y;
@@ -112,12 +124,9 @@ public abstract class ThreadTeleLib extends OpMode {
         telemetry.addData("Drive Mode", "Searching");
 
         if (isTargetVisible()) {
-            // Target found, stop moving.
             applyDrivePowers(0, 0, 0);
             telemetry.addData("Search", "Target Acquired - Stopping");
         } else {
-            // No target, spin to find it.
-            // 0.3 is a safe searching speed. 1.0 is very fast.
             applyDrivePowers(0, 0, 0.5);
             telemetry.addData("Search", "Scanning...");
         }
@@ -126,14 +135,13 @@ public abstract class ThreadTeleLib extends OpMode {
 
     protected void runFieldCentricHeadingLockDrive() {
         telemetry.addData("Drive Mode", "Field-Centric Heading Lock");
-        double turnCorrection = 0.0;
 
-        // Check if we have a valid target for auto-alignment
+        double turnCorrection = 0.0;
         LLResult result = limelight.getLatestResult();
         boolean validTarget = (result != null && result.isValid());
 
         if (validTarget) {
-            double targetError = result.getTx(); // Horizontal offset in degrees
+            double targetError = result.getTx();
             headingPidController.setConstants(STEER_KP, STEER_KI, STEER_KD);
             turnCorrection = headingPidController.update(-targetError);
             turnCorrection = Range.clip(turnCorrection, -MAX_AUTO_STEER, MAX_AUTO_STEER);
@@ -144,15 +152,15 @@ public abstract class ThreadTeleLib extends OpMode {
         double x = gamepad1.left_stick_x;
         double rx = gamepad1.right_stick_x;
 
-        // Field Centric Calculation
         double botHeading = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.RADIANS);
         double rotX = x * Math.cos(-botHeading) - y * Math.sin(-botHeading);
         double rotY = x * Math.sin(-botHeading) + y * Math.cos(-botHeading);
 
-        // Override manual turn if we are auto-aligning and not manually steering
         double finalTurn = (Math.abs(rx) > 0.1) ? rx : turnCorrection;
 
-        double denominator = Math.max(Math.abs(rotY) + Math.abs(rotX) + Math.abs(finalTurn), 1);
+        double denominator =
+                Math.max(Math.abs(rotY) + Math.abs(rotX) + Math.abs(finalTurn), 1);
+
         leftFront.setPower((rotY + rotX + finalTurn) / denominator);
         leftBack.setPower((rotY - rotX + finalTurn) / denominator);
         rightFront.setPower((rotY - rotX - finalTurn) / denominator);
@@ -160,19 +168,24 @@ public abstract class ThreadTeleLib extends OpMode {
 
         telemetry.addData("Target Visible", validTarget);
         telemetry.addData("Turn Correction", "%.2f", turnCorrection);
+
         updateLimelightTelemetry();
     }
 
-    // Helper to apply powers to motors
     private void applyDrivePowers(double x, double y, double rx) {
-        double denominator = Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
+        double denominator =
+                Math.max(Math.abs(y) + Math.abs(x) + Math.abs(rx), 1);
+
         leftFront.setPower((y + x + rx) / denominator);
         leftBack.setPower((y - x + rx) / denominator);
         rightFront.setPower((y - x - rx) / denominator);
         rightBack.setPower((y + x - rx) / denominator);
     }
 
+    // SHOOTER / MECHANISMS =========================================================
+
     protected void handleMechanisms() {
+
         // Intake
         if (gamepad2.a) intake.setPower(1.0);
         else if (gamepad2.b) intake.setPower(-1.0);
@@ -180,56 +193,81 @@ public abstract class ThreadTeleLib extends OpMode {
 
         // Outtake / Shooter
         if (gamepad2.x) {
-            double shooterPower = DEFAULT_SHOOTER_POWER;
             LLResult result = limelight.getLatestResult();
+            double shooterPower = DEFAULT_SHOOTER_POWER;
 
             if (result != null && result.isValid()) {
+
                 double ty = result.getTy();
                 double distance = getDistanceToTarget(ty);
-                double calculatedPower = calculateShooterPower(distance, HOOP_HEIGHT_INCHES, LAUNCH_HEIGHT_INCHES);
 
-                // Only use calculated power if it's a valid number
-                if (!Double.isNaN(calculatedPower) && calculatedPower != 0) {
-                    shooterPower = calculatedPower;
-                    telemetry.addData("Shooter", "Auto Power");
-                }
+                // ---------------------------
+                // NEW LOOKUP-TABLE SHOOTER POWER
+                // ---------------------------
+                shooterPower = getPowerFromTable(distance);
+
+                telemetry.addData("Shooter Mode", "Lookup Table");
                 telemetry.addData("Distance to Target", "%.2f in", distance);
             } else {
-                 telemetry.addData("Shooter", "Default Power");
+                telemetry.addData("Shooter Mode", "Default Power");
             }
 
+            shooterPower = Range.clip(shooterPower, 0.15, 1.0);
             telemetry.addData("Shooter Power", "%.2f", shooterPower);
+
             outtake.setPower(shooterPower);
+
         } else if (gamepad2.y) {
-            outtake.setPower(1.0); // Manual reverse
+            outtake.setPower(-1.0);
         } else {
             outtake.setPower(0);
         }
     }
 
-    // --- Limelight & Ballistics Helpers ---
+    // LOOKUP TABLE INTERPOLATION ===================================================
 
-    // Provide detailed telemetry from Limelight
+    private double getPowerFromTable(double dist) {
+        int[] keys = {20, 30, 40, 50, 60, 70};
+
+        if (dist <= 20) return powerTable.get(20);
+        if (dist >= 70) return powerTable.get(70);
+
+        for (int i = 0; i < keys.length - 1; i++) {
+            int low = keys[i];
+            int high = keys[i + 1];
+
+            if (dist >= low && dist <= high) {
+                double lowPower = powerTable.get(low);
+                double highPower = powerTable.get(high);
+                double t = (dist - low) / (high - low);
+                return lowPower + t * (highPower - lowPower);
+            }
+        }
+        return 0.4;
+    }
+
+    // LIMELIGHT HELPERS ============================================================
+
     private void updateLimelightTelemetry() {
         LLResult result = limelight.getLatestResult();
         if (result != null && result.isValid()) {
             telemetry.addData("LL tx", "%.2f", result.getTx());
             telemetry.addData("LL ty", "%.2f", result.getTy());
 
-            // Tell Limelight robot heading for MegaTag2
             double robotYaw = imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
             limelight.updateRobotOrientation(robotYaw);
 
-            Pose3D botpose = result.getBotpose_MT2();
-            if (botpose != null) {
-                telemetry.addData("MT2 Pos", "X:%.2f, Y:%.2f", botpose.getPosition().x, botpose.getPosition().y);
+            Pose3D bp = result.getBotpose_MT2();
+            if (bp != null) {
+                telemetry.addData("MT2 Pos", "X:%.2f, Y:%.2f",
+                        bp.getPosition().x, bp.getPosition().y);
             }
         } else {
             telemetry.addData("Limelight", "No Targets");
         }
     }
 
-    private boolean isTargetVisible() {
+    public boolean isTargetVisible() {
         LLResult result = limelight.getLatestResult();
         return (result != null && result.isValid());
     }
@@ -239,7 +277,8 @@ public abstract class ThreadTeleLib extends OpMode {
         return (HOOP_HEIGHT_INCHES - LAUNCH_HEIGHT_INCHES) / Math.tan(totalAngleRad);
     }
 
-    // Full Ballistic Calculation
+    // BALLISTICS (kept unchanged but unused now) ====================================
+
     private double calculateShooterPower(double targetDistance, double targetHeight, double launchHeight) {
         double dy = targetHeight - launchHeight;
         double launchVelocity = calculateLaunchVelocity(targetDistance, dy);
@@ -248,33 +287,34 @@ public abstract class ThreadTeleLib extends OpMode {
 
     private double calculateLaunchVelocity(double dx, double dy) {
         double launchAngleRad = Math.toRadians(LAUNCH_ANGLE_DEGREES);
-        double term1 = GRAVITY_INCHES_PER_SEC_SQ * dx * dx;
-        double term2 = 2 * Math.cos(launchAngleRad) * Math.cos(launchAngleRad) * (dx * Math.tan(launchAngleRad) - dy);
 
-        if (term2 <= 0) return 0.0; // Target unreachable with this angle
+        double term1 = GRAVITY_INCHES_PER_SEC_SQ * dx * dx;
+        double term2 = 2 * Math.cos(launchAngleRad) * Math.cos(launchAngleRad) *
+                (dx * Math.tan(launchAngleRad) - dy);
+
+        if (term2 <= 0) return 0.0;
+
         return Math.sqrt(term1 / term2);
     }
 
     private double convertVelocityToMotorPower(double launchVelocityInchesPerSec) {
-        double wheelCircumference = SHOOTER_WHEEL_DIAMETER_INCHES * Math.PI;
-        double wheelRotationsPerSec = launchVelocityInchesPerSec / wheelCircumference;
-        double motorRotationsPerSec = wheelRotationsPerSec * SHOOTER_MOTOR_GEAR_RATIO;
-        double motorRpm = motorRotationsPerSec * 60.0;
+        double wheelCirc = SHOOTER_WHEEL_DIAMETER_INCHES * Math.PI;
+        double wheelRPS = launchVelocityInchesPerSec / wheelCirc;
+        double motorRPS = wheelRPS * SHOOTER_MOTOR_GEAR_RATIO;
+        double motorRPM = motorRPS * 60.0;
 
         if (SHOOTER_MOTOR_MAX_RPM == 0) return 0;
-        // Power is usually -1.0 to 1.0. Assuming negative is shooting direction based on default.
-        // Note: You might need to flip the sign depending on your specific motor wiring.
-        // The logic below returns a positive magnitude ratio (0 to 1).
-        double powerMagnitude = Range.clip(motorRpm / SHOOTER_MOTOR_MAX_RPM, 0, 1.0);
-
-        // Return negative power since default was negative
-        return -powerMagnitude;
+        return Range.clip(motorRPM / SHOOTER_MOTOR_MAX_RPM, 0, 1.0);
     }
 
     @Override
     public void stop() {
-        leftFront.setPower(0); leftBack.setPower(0); rightFront.setPower(0); rightBack.setPower(0);
-        intake.setPower(0); outtake.setPower(0);
+        leftFront.setPower(0);
+        leftBack.setPower(0);
+        rightFront.setPower(0);
+        rightBack.setPower(0);
+        intake.setPower(0);
+        outtake.setPower(0);
         limelight.stop();
         telemetry.addLine("Robot Stopped");
         telemetry.update();
