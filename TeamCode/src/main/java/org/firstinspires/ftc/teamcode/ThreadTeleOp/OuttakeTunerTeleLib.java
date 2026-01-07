@@ -32,7 +32,23 @@ public abstract class OuttakeTunerTeleLib extends OpMode {
     }
 
     protected void outtake(){
-        outtake.setPower(OUTTAKE_POWER);
+        if(gamepad2.x){
+            outtake.setPower(OUTTAKE_POWER);
+        } else if (gamepad2.y){
+            outtake.setPower(-1);
+        } else{
+            outtake.setPower(0);
+        }
+    }
+
+    protected void intake(){
+        if(gamepad2.a){
+            intake.setPower(1);
+        } else if(gamepad2.b){
+            intake.setPower(-1);
+        } else {
+            intake.setPower(0);
+        }
     }
 
     @Override

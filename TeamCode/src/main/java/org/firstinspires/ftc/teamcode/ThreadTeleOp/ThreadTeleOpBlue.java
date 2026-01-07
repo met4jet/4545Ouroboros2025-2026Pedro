@@ -2,8 +2,8 @@ package org.firstinspires.ftc.teamcode.ThreadTeleOp;
 
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-@TeleOp(name = "ThreadTeleOp", group = "Main")
-public class ThreadTeleOp extends ThreadTeleLib {
+@TeleOp(name = "ThreadTeleOpBlue", group = "Main")
+public class ThreadTeleOpBlue extends ThreadTeleLibBlue {
 
     private enum DriveMode { ARCADE, SEARCHING, FIELD_CENTRIC_HEADING_LOCK }
     private DriveMode currentDriveMode = DriveMode.ARCADE;

@@ -1,25 +1,24 @@
-package org.firstinspires.ftc.teamcode.pedroPathing; // make sure this aligns with class location
+package org.firstinspires.ftc.teamcode.Autos;
 
 import com.pedropathing.follower.Follower;
 import com.pedropathing.geometry.BezierLine;
 import com.pedropathing.geometry.Pose;
 import com.pedropathing.paths.Path;
-import com.pedropathing.paths.PathChain;
 import com.pedropathing.util.Timer;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.util.ElapsedTime;
+
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 
 @Autonomous
-public abstract class AutoOpBlue extends OpMode
+public abstract class AutoOpRed extends OpMode
 {
     private Follower follower;
     private Timer pathTimer, actionTimer, opmodeTimer;
     private int pathState;
 
-    private final Pose startPose = new Pose(62, 8, Math.toRadians(90));
-    private final Pose scorePose = new Pose(62, 14, Math.toRadians(110));
+    private final Pose startPose = new Pose(116, 132, Math.toRadians(35));
+    private final Pose scorePose = new Pose(82, 14, Math.toRadians(40));
 
     private Path scorePreload;
 

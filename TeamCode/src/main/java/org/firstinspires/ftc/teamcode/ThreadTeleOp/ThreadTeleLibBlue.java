@@ -1,7 +1,6 @@
 package org.firstinspires.ftc.teamcode.ThreadTeleOp;
 
 import com.acmerobotics.dashboard.FtcDashboard;
-import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -20,7 +19,7 @@ import org.firstinspires.ftc.teamcode.robotControl.PIDController;
 import java.util.HashMap;
 
 @Configurable
-public abstract class ThreadTeleLib extends OpMode {
+public abstract class ThreadTeleLibBlue extends OpMode {
 
     // --- Hardware Devices ---
     protected DcMotor leftFront, leftBack, rightFront, rightBack, intake, outtake;
@@ -34,7 +33,7 @@ public abstract class ThreadTeleLib extends OpMode {
     public static double STEER_KP = 0.03;
     public static double STEER_KI = 0.0;
     public static double STEER_KD = 0.003;
-    public static double MAX_AUTO_STEER = 0.5;
+    public static double MAX_AUTO_STEER = 0.75;
 
     public static double CAMERA_PITCH_DEGREES = 20.0;
     public static double LAUNCH_HEIGHT_INCHES = 11.0;
@@ -51,12 +50,12 @@ public abstract class ThreadTeleLib extends OpMode {
     // Lookup table for power at distances (inches)
     // --------------------------
     HashMap<Integer, Double> powerTable = new HashMap<Integer, Double>() {{
-        put(20, 0.90);
-        put(30, 0.75);
-        put(40, 0.60);
-        put(50, 0.50);
-        put(60, 0.40);
-        put(70, 0.30);
+        put(14, 0.86);
+        put(35, 0.89);
+        put(53, 0.93);
+        put(71, 0.95);
+        put(89, 0.98);
+        put(107, 1.00);
     }};
 
     public static RevHubOrientationOnRobot.LogoFacingDirection LOGO_DIR =
@@ -115,7 +114,7 @@ public abstract class ThreadTeleLib extends OpMode {
         telemetry.addData("Drive Mode", "Arcade");
         double y = -gamepad1.left_stick_y;
         double x = gamepad1.left_stick_x;
-        double rx = gamepad1.right_stick_x;
+        double rx = -gamepad1.right_stick_x;
         applyDrivePowers(x, y, rx);
         updateLimelightTelemetry();
     }
@@ -185,6 +184,12 @@ public abstract class ThreadTeleLib extends OpMode {
     // SHOOTER / MECHANISMS =========================================================
 
     protected void handleMechanisms() {
+        // Default Outtake
+        if (gamepad2.dpad_up){
+            outtake.setPower(1);
+        } else {
+            outtake.setPower(0);
+        }
 
         // Intake
         if (gamepad2.a) intake.setPower(1.0);
@@ -213,9 +218,9 @@ public abstract class ThreadTeleLib extends OpMode {
             }
 
             shooterPower = Range.clip(shooterPower, 0.15, 1.0);
-            telemetry.addData("Shooter Power", "%.2f", shooterPower);
+            telemetry.addData("Shooter Power", "%.2f", shooterPower +.05);
 
-            outtake.setPower(shooterPower);
+            outtake.setPower(shooterPower+0.05);
 
         } else if (gamepad2.y) {
             outtake.setPower(-1.0);
@@ -227,10 +232,11 @@ public abstract class ThreadTeleLib extends OpMode {
     // LOOKUP TABLE INTERPOLATION ===================================================
 
     private double getPowerFromTable(double dist) {
-        int[] keys = {20, 30, 40, 50, 60, 70};
 
-        if (dist <= 20) return powerTable.get(20);
-        if (dist >= 70) return powerTable.get(70);
+        int[] keys = {14, 35, 53, 71, 89, 107};
+
+        if (dist <= 14) return powerTable.get(14);
+        if (dist >= 107) return powerTable.get(107);
 
         for (int i = 0; i < keys.length - 1; i++) {
             int low = keys[i];
@@ -239,11 +245,13 @@ public abstract class ThreadTeleLib extends OpMode {
             if (dist >= low && dist <= high) {
                 double lowPower = powerTable.get(low);
                 double highPower = powerTable.get(high);
+
                 double t = (dist - low) / (high - low);
                 return lowPower + t * (highPower - lowPower);
             }
         }
-        return 0.4;
+
+        return 0.9; // fallback
     }
 
     // LIMELIGHT HELPERS ============================================================
