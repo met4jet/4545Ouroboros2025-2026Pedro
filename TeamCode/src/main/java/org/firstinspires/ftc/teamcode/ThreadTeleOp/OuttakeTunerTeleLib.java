@@ -4,57 +4,81 @@ import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
-import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 @Configurable
 public abstract class OuttakeTunerTeleLib extends OpMode {
 
     // --- Hardware Devices ---
-    protected DcMotor intake, outtake;
+    protected DcMotorEx intake, outtake;
 
-    public static double OUTTAKE_POWER;
+    public static double OUTTAKE_VELOCITY = 1;
+    double integralSum = 0;
+    double Kp = 0;
+    double Ki = 0;
+    double Kd = 0;
+    double Kf = 0;
+    ElapsedTime timer = new ElapsedTime();
+    private double lastError = 0;
 
     @Override
     public void init() {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        intake = hardwareMap.get(DcMotor.class, "intake");
+        intake = hardwareMap.get(DcMotorEx.class, "intake");
         outtake = hardwareMap.get(DcMotorEx.class, "outtake");
+
+        double power = PIDControl(1000, outtake.getVelocity());
+        outtake.setPower(power);
 
         outtake.setDirection(DcMotorEx.Direction.REVERSE);
 
-        intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        intake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
+        outtake.setZeroPowerBehavior(DcMotorEx.ZeroPowerBehavior.BRAKE);
 
         telemetry.addLine("Robot Initialized Successfully");
         telemetry.update();
     }
 
+    public double PIDControl(double reference, double state)
+    {
+        double error = reference - state;
+        integralSum += error * timer.seconds();
+        double derivative = (error - lastError) / timer.seconds();
+        lastError = error;
+
+        timer.reset();
+
+        double output = (error * Kp) + (derivative * Kd) + (integralSum * Ki) + (reference * Kf);
+        return output;
+    }
+
     protected void outtake(){
-        if(gamepad2.x){
-            outtake.setPower(OUTTAKE_POWER);
-        } else if (gamepad2.y){
-            outtake.setPower(-1);
-        } else{
-            outtake.setPower(0);
+        if(gamepad2.a)
+        {
+            outtake.setVelocity(0.1);
+        }
+        else
+        {
+            outtake.setVelocity(0);
         }
     }
 
     protected void intake(){
         if(gamepad2.a){
-            intake.setPower(1);
+            intake.setVelocity(1);
         } else if(gamepad2.b){
-            intake.setPower(-1);
+            intake.setVelocity(-1);
         } else {
-            intake.setPower(0);
+            intake.setVelocity(0);
         }
     }
 
     @Override
     public void stop() {
-        intake.setPower(0);
-        outtake.setPower(0);
+        intake.setVelocity(0);
+        outtake.setVelocity(0);
         telemetry.addLine("Robot Stopped");
         telemetry.update();
     }
