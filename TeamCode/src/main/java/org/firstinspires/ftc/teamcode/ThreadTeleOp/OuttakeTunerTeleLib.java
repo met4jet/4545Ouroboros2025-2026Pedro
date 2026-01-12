@@ -55,18 +55,18 @@ public abstract class OuttakeTunerTeleLib extends OpMode {
     }
 
     protected void outtake(){
-        if(gamepad2.a)
+        if (timer.seconds() == 3)
         {
-            outtake.setVelocity(0.1);
+            outtake.setVelocity(0);
         }
         else
         {
-            outtake.setVelocity(0);
+            outtake.setVelocity(0.1);
         }
     }
 
     protected void intake(){
-        if(gamepad2.a){
+        if(timer.seconds() == 3){
             intake.setVelocity(1);
         } else if(gamepad2.b){
             intake.setVelocity(-1);
