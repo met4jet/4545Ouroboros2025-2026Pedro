@@ -18,9 +18,9 @@ public abstract class TeleLib extends OpMode
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
 
         leftFront.setDirection(DcMotorSimple.Direction.FORWARD);
-        leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
+        leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightFront.setDirection(DcMotorSimple.Direction.REVERSE);
-        rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
+        rightBack.setDirection(DcMotorSimple.Direction.FORWARD);
 
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -53,6 +53,18 @@ public abstract class TeleLib extends OpMode
         telemetry.addData("leftBack", leftBack.getPower());
         telemetry.addData("rightFront", rightFront.getPower());
         telemetry.addData("rightBack", rightBack.getPower());
+    }
+
+    public void testMotors(){
+        if(gamepad1.a){
+            leftFront.setPower(1);
+        } else if (gamepad1.b) {
+            rightFront.setPower(1);
+        } else if (gamepad1.x) {
+            leftBack.setPower(1);
+        } else if (gamepad1.y) {
+            rightBack.setPower(1);
+        }
     }
 
     public void kill()
