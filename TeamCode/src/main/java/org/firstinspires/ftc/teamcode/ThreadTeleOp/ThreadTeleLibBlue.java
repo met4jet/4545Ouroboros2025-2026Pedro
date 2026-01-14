@@ -11,10 +11,12 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.robotControl.PIDController;
+import org.firstinspires.ftc.teamcode.robotControl.ShooterPIDFController;
 
 import java.util.HashMap;
 
@@ -22,7 +24,8 @@ import java.util.HashMap;
 public abstract class ThreadTeleLibBlue extends OpMode {
 
     // --- Hardware Devices ---
-    protected DcMotor leftFront, leftBack, rightFront, rightBack, intake, outtake;
+    protected DcMotor leftFront, leftBack, rightFront, rightBack, intake;
+    protected DcMotorEx outtakeLeft, outtakeRight;
     protected Limelight3A limelight;
     protected IMU imu;
 
@@ -45,6 +48,24 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     public static double SHOOTER_MOTOR_MAX_RPM = 6000;
     public static double SHOOTER_MOTOR_GEAR_RATIO = 1.0;
     public static double GRAVITY_INCHES_PER_SEC_SQ = 386.09;
+
+    public static double SHOOTER_KP = 0.0025;
+    public static double SHOOTER_KI = 0.0;
+    public static double SHOOTER_KD = 0.00015;
+    public static double SHOOTER_KF = 0.0005;
+
+    private ShooterPIDFController shooterPIDF;
+
+
+    public static double TA_MIN = 0.8;      // far target
+    public static double TA_MAX = 6.0;      // close target
+
+    public static double VELOCITY_MIN = 1550; // ticks/sec (far)
+    public static double VELOCITY_MAX = 2100; // ticks/sec (close)
+
+    public static double VELOCITY_SMOOTHING = 0.15;
+
+    private double currentShooterVelocity = 0;
 
     // --------------------------
     // Lookup table for power at distances (inches)
@@ -72,7 +93,8 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         rightFront = hardwareMap.get(DcMotor.class, "rightFront");
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
         intake = hardwareMap.get(DcMotor.class, "intake");
-        outtake = hardwareMap.get(DcMotorEx.class, "outtake");
+        outtakeLeft = hardwareMap.get(DcMotorEx.class, "outtakeLeft");
+        outtakeRight = hardwareMap.get(DcMotorEx.class, "outtakeRight");
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         imu = hardwareMap.get(IMU.class, "imu");
 
@@ -84,14 +106,19 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
-        outtake.setDirection(DcMotorEx.Direction.REVERSE);
+        outtakeLeft.setDirection(DcMotorEx.Direction.REVERSE);
+        outtakeRight.setDirection(DcMotorEx.Direction.FORWARD);
 
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        outtake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        outtakeLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        outtakeRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+
+        outtakeLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        outtakeRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         imu.initialize(
                 new IMU.Parameters(
@@ -106,6 +133,56 @@ public abstract class ThreadTeleLibBlue extends OpMode {
 
         telemetry.addLine("Robot Initialized Successfully");
         telemetry.update();
+
+        shooterPIDF = new ShooterPIDFController(
+                SHOOTER_KP,
+                SHOOTER_KI,
+                SHOOTER_KD,
+                SHOOTER_KF
+        );
+    }
+
+    protected void setShooterVelocity(double targetVelocity) {
+
+        double currentVelocityLeft = outtakeLeft.getVelocity();
+        double currentVelocityRight = outtakeRight.getVelocity();
+
+        double avgVelocity = (currentVelocityLeft + currentVelocityRight) / 2.0;
+
+        double output = shooterPIDF.calculate(targetVelocity, avgVelocity);
+
+        // Convert PID output to motor power
+        output = Math.max(0, Math.min(output, 1.0));
+
+        outtakeLeft.setPower(output);
+        outtakeRight.setPower(output);
+    }
+
+    protected void updateShooterUsingLimelightTA() {
+
+        LLResult result = limelight.getLatestResult();
+        if (result == null || !result.isValid()) {
+            setShooterVelocity(0);
+            return;
+        }
+
+        double ta = result.getTa();
+
+        double targetVelocity = Range.scale(
+                ta,
+                TA_MIN,
+                TA_MAX,
+                VELOCITY_MIN,
+                VELOCITY_MAX
+        );
+        targetVelocity = Range.clip(targetVelocity, VELOCITY_MIN, VELOCITY_MAX);
+
+        currentShooterVelocity += (targetVelocity - currentShooterVelocity) * VELOCITY_SMOOTHING;
+
+        setShooterVelocity(currentShooterVelocity);
+
+        telemetry.addData("Shooter TA", ta);
+        telemetry.addData("Shooter Velocity (TPS)", currentShooterVelocity);
     }
 
     // DRIVE MODES ==================================================================
@@ -186,9 +263,11 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     protected void handleMechanisms() {
         // Default Outtake
         if (gamepad2.dpad_up){
-            outtake.setPower(1);
+            outtakeLeft.setPower(1);
+            outtakeRight.setPower(1);
         } else {
-            outtake.setPower(0);
+            outtakeLeft.setPower(0);
+            outtakeRight.setPower(0);
         }
 
         // Intake
@@ -220,12 +299,15 @@ public abstract class ThreadTeleLibBlue extends OpMode {
             shooterPower = Range.clip(shooterPower, 0.15, 1.0);
             telemetry.addData("Shooter Power", "%.2f", shooterPower +.05);
 
-            outtake.setPower(shooterPower+0.05);
+            outtakeLeft.setVelocity(shooterPower);
+            outtakeRight.setVelocity(shooterPower);
 
         } else if (gamepad2.y) {
-            outtake.setPower(-1.0);
+            outtakeLeft.setPower(-1.0);
+            outtakeRight.setPower(-1.0);
         } else {
-            outtake.setPower(0);
+            outtakeLeft.setPower(0);
+            outtakeRight.setPower(0);
         }
     }
 
@@ -322,7 +404,8 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         rightFront.setPower(0);
         rightBack.setPower(0);
         intake.setPower(0);
-        outtake.setPower(0);
+        outtakeLeft.setPower(0);
+        outtakeRight.setPower(0);
         limelight.stop();
         telemetry.addLine("Robot Stopped");
         telemetry.update();
