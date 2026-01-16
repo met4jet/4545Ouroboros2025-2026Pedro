@@ -1,54 +1,52 @@
 package org.firstinspires.ftc.teamcode.robotControl;
 
-import com.qualcomm.robotcore.util.ElapsedTime;
+import com.qualcomm.robotcore.util.Range;
 
 public class ShooterPIDFController {
 
     private double kP, kI, kD, kF;
-
-    private double integralSum = 0;
     private double lastError = 0;
+    private double integralSum = 0;
 
-    private final ElapsedTime timer = new ElapsedTime();
+    private double maxIntegral = 0.5; // prevent windup
+    private double lastVelocity = 0;
 
-    public ShooterPIDFController(double kP, double kI, double kD, double kF) {
-        this.kP = kP;
-        this.kI = kI;
-        this.kD = kD;
-        this.kF = kF;
-        timer.reset();
+    public ShooterPIDFController(double kP, double kI, double kD, double kF){
+        this.kP = kP; this.kI = kI; this.kD = kD; this.kF = kF;
     }
 
-    public void setCoefficients(double kP, double kI, double kD, double kF) {
-        this.kP = kP;
-        this.kI = kI;
-        this.kD = kD;
-        this.kF = kF;
+    public void setConstants(double kP, double kI, double kD, double kF){
+        this.kP = kP; this.kI = kI; this.kD = kD; this.kF = kF;
     }
 
-    public double calculate(double targetVelocity, double currentVelocity) {
+    /**
+     * Safe instantaneous PIDF calculation
+     * @param targetVelocity desired wheel ticks/sec
+     * @param actualVelocity filtered wheel ticks/sec
+     * @return power in 0-1
+     */
+    public double update(double targetVelocity, double actualVelocity){
+        double error = targetVelocity - actualVelocity;
 
-        double error = targetVelocity - currentVelocity;
+        // Integral with anti-windup
+        integralSum += error * 0.02; // assume loop ~20ms
+        integralSum = Range.clip(integralSum, -maxIntegral, maxIntegral);
 
-        double deltaTime = timer.seconds();
-        timer.reset();
-
-        if (deltaTime <= 0) deltaTime = 1e-6;
-
-        integralSum += error * deltaTime;
-        double derivative = (error - lastError) / deltaTime;
-
+        double derivative = (error - lastError)/0.02;
         lastError = error;
 
-        return (kP * error)
-                + (kI * integralSum)
-                + (kD * derivative)
-                + (kF * targetVelocity);
+        double output = kF * targetVelocity + kP*error + kI*integralSum + kD*derivative;
+
+        // Clip to safe motor power
+        output = Range.clip(output, 0, 1);
+
+        lastVelocity = actualVelocity;
+        return output;
     }
 
-    public void reset() {
+    public void reset(){
         integralSum = 0;
         lastError = 0;
-        timer.reset();
+        lastVelocity = 0;
     }
 }
