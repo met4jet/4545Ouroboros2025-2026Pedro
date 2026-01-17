@@ -15,7 +15,6 @@ import com.pedropathing.paths.PathChain;
 import com.pedropathing.geometry.Pose;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-
 import java.nio.file.Paths;
 
 @Autonomous(name = "AutoPathBlueObolisk", group = "Autonomous")
@@ -96,6 +95,9 @@ public class AutoPathBlueObolisk extends OpMode {
         telemetry.addData("x", follower.getPose().getX());
         telemetry.addData("y", follower.getPose().getY());
         telemetry.addData("heading", follower.getPose().getHeading());
+        telemetry.addData("State", pathState);
+        telemetry.addData("Busy", follower.isBusy());
+        telemetry.addData("Timer", pathTimer.getElapsedTimeSeconds());
         telemetry.update();
     }
 
@@ -122,21 +124,21 @@ public class AutoPathBlueObolisk extends OpMode {
         );
     }
 
-    protected void setShooterVelocity(double targetVelocity) {
-
-        double currentVelocityLeft = outtakeLeft.getVelocity();
-        double currentVelocityRight = outtakeRight.getVelocity();
-
-        double avgVelocity = (currentVelocityLeft + currentVelocityRight) / 2.0;
-
-        double output = shooterPIDF.calculate(targetVelocity, avgVelocity);
-
-        // Convert PID output to motor power
-        output = Math.max(0, Math.min(output, 1.0));
-
-        outtakeLeft.setPower(output);
-        outtakeRight.setPower(output);
-    }
+//    protected void setShooterVelocity(double targetVelocity) {
+//
+//        double currentVelocityLeft = outtakeLeft.getVelocity();
+//        double currentVelocityRight = outtakeRight.getVelocity();
+//
+//        double avgVelocity = (currentVelocityLeft + currentVelocityRight) / 2.0;
+//
+//        double output = shooterPIDF.calculate(targetVelocity, avgVelocity);
+//
+//        // Convert PID output to motor power
+//        output = Math.max(0, Math.min(output, 1.0));
+//
+//        outtakeLeft.setPower(output);
+//        outtakeRight.setPower(output);
+//    }
 
     /**
      * This method is called continuously after Init while waiting for "play".
@@ -172,24 +174,13 @@ public class AutoPathBlueObolisk extends OpMode {
             */
         switch (pathState) {
             case 0:
-                if (!follower.isBusy()){
-                    if (!timerhasran) {
-                        timerhasran = true;
-                        pathTimer.resetTimer();
-                    }
 
-                    if (pathTimer.getElapsedTimeSeconds() >= 2.5){
-                        outtakeLeft.setPower(0.8);
-                        outtakeRight.setPower(0.8);
-                    }
-
-                    follower.followPath(scorePreload);
-                    setPathState(1);
-                }
-
+                follower.followPath(scorePreload);
+                setPathState(1);
                 break;
 
             case 1:
+
                 /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
                 if (!follower.isBusy()) {
                     /* Score Preload */
@@ -199,19 +190,21 @@ public class AutoPathBlueObolisk extends OpMode {
                         pathTimer.resetTimer();
                     }
 
-                    if (pathTimer.getElapsedTimeSeconds() >= 7){
+                    outtakeLeft.setPower(0.8);
+                    outtakeRight.setPower(0.8);
+
+                    if (pathTimer.getElapsedTimeSeconds() >= 8.6) {
                         outtakeLeft.setPower(0);
                         outtakeRight.setPower(0);
-                        intake.setPower(1.0);
+                        timerhasran = false;
+                        follower.followPath(grabPickup1, true);
+                        setPathState(2);
                     }
-
-                    follower.followPath(grabPickup1, true);
-                    setPathState(2);
                 }
-
                 break;
 
             case 2:
+
                 /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the pickup1Pose's position */
                 if (!follower.isBusy()) {
                     /* Grab Sample */
@@ -221,19 +214,19 @@ public class AutoPathBlueObolisk extends OpMode {
                         pathTimer.resetTimer();
                     }
 
-                    if (pathTimer.getElapsedTimeSeconds() >= 5){
-                        outtakeLeft.setPower(0.8);
-                        outtakeRight.setPower(0.8);
+                    intake.setPower(1);
+
+                    if (pathTimer.getElapsedTimeSeconds() >= 2.7){
                         intake.setPower(0);
+                        timerhasran = false;
+                        follower.followPath(scorePickup1, true);
+                        setPathState(3);
                     }
-
-                    follower.followPath(scorePickup1, true);
-                    setPathState(3);
                 }
-
                 break;
 
             case 3:
+
                 /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
                 if (!follower.isBusy()) {
                     /* Score Sample */
@@ -243,19 +236,21 @@ public class AutoPathBlueObolisk extends OpMode {
                         pathTimer.resetTimer();
                     }
 
-                    if (pathTimer.getElapsedTimeSeconds() >= 7){
+                    outtakeLeft.setPower(0.8);
+                    outtakeRight.setPower(0.8);
+
+                    if (pathTimer.getElapsedTimeSeconds() >= 8.2){
                         outtakeLeft.setPower(0);
                         outtakeRight.setPower(0);
-                        intake.setPower(1.0);
+                        timerhasran = false;
+                        follower.followPath(grabPickup2, true);
+                        setPathState(4);
                     }
-
-                    follower.followPath(grabPickup2, true);
-                    setPathState(4);
                 }
-
                 break;
 
             case 4:
+
                 /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the pickup2Pose's position */
                 if (!follower.isBusy()) {
                     /* Grab Sample */
@@ -265,26 +260,36 @@ public class AutoPathBlueObolisk extends OpMode {
                         pathTimer.resetTimer();
                     }
 
-                    if (pathTimer.getElapsedTimeSeconds() >= 4.5){
-                        outtakeLeft.setPower(0.8);
-                        outtakeRight.setPower(0.8);
+                    intake.setPower(1);
+
+                    if (pathTimer.getElapsedTimeSeconds() >= 3)
+                    {
                         intake.setPower(0);
+                        timerhasran = false;
+                        follower.followPath(scorePickup2, true);
+                        setPathState(5);
+                    }
+                }
+                break;
+            case 5:
+                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
+                if (!follower.isBusy()) {
+                    /* Score Sample */
+                    /* Since this is a pathChain, we can have Pedro hold the end point while we are grabbing the sample */
+                    if (!timerhasran) {
+                        timerhasran = true;
+                        pathTimer.resetTimer();
                     }
 
-                    follower.followPath(scorePickup2, true);
-                    setPathState(5);
-                }
+                    outtakeLeft.setPower(0.8);
+                    outtakeRight.setPower(0.8);
 
+                    if (pathTimer.getElapsedTimeSeconds() >= 6) {
+                        follower.followPath(grabPickup3, true);
+                        setPathState(6);
+                    }
+                }
                 break;
-//            case 5:
-//                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
-//                if (!follower.isBusy()) {
-//                    /* Score Sample */
-//                    /* Since this is a pathChain, we can have Pedro hold the end point while we are grabbing the sample */
-//                    follower.followPath(grabPickup3, true);
-//                    setPathState(6);
-//                }
-//                break;
 //            case 6:
 //                /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the pickup3Pose's position */
 //                if (!follower.isBusy()) {
@@ -294,7 +299,7 @@ public class AutoPathBlueObolisk extends OpMode {
 //                    setPathState(7);
 //                }
 //                break;
-            case 7:
+            case 6:
                 /* This case checks the robot's position and will wait until the robot position is close (1 inch away) from the scorePose's position */
                 if (!follower.isBusy()) {
                     /* Set the state to a Case we won't use or define, so it just stops running an new paths */
@@ -309,7 +314,6 @@ public class AutoPathBlueObolisk extends OpMode {
      **/
     public void setPathState(int pState) {
         pathState = pState;
-        timerhasran = false;
         pathTimer.resetTimer();
     }
 }
