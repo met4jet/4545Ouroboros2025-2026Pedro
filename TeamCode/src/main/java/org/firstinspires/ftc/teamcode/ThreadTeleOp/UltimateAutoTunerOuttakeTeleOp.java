@@ -12,9 +12,8 @@ import org.firstinspires.ftc.teamcode.robotControl.ShooterPIDFController;
 @com.qualcomm.robotcore.eventloop.opmode.TeleOp(name="Ultimate Auto Shooter Tuner")
 public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
 
-    private DcMotor shooterLeft, shooterRight;
+    private DcMotor shooterTop, shooterBottom;
     private ShooterPIDFController shooterPID;
-
     private static final int NUM_RUNS = 5;
     private static final double COEFF_STEP = 0.00001;
     private static final double STARTUP_POWER = 0.5;
@@ -49,20 +48,20 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
     public void init() {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        shooterLeft = hardwareMap.get(DcMotor.class, "outtakeLeft");
-        shooterRight = hardwareMap.get(DcMotor.class, "outtakeRight");
+        shooterTop = hardwareMap.get(DcMotor.class, "outtakeTop");
+        shooterBottom = hardwareMap.get(DcMotor.class, "outtakeBottom");
 
-        shooterLeft.setDirection(DcMotorSimple.Direction.REVERSE);
-        shooterRight.setDirection(DcMotorSimple.Direction.FORWARD);
-        shooterLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        shooterRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooterTop.setDirection(DcMotorSimple.Direction.FORWARD);
+        shooterBottom.setDirection(DcMotorSimple.Direction.FORWARD);
+        shooterTop.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooterBottom.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        shooterLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        shooterRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        shooterTop.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        shooterBottom.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
 
         shooterPID = new ShooterPIDFController(kP, kI, kD, kF);
 
-        lastEncoder = shooterRight.getCurrentPosition();
+        lastEncoder = shooterBottom.getCurrentPosition();
         lastTime = System.nanoTime();
 
         for(int i=0;i<NUM_RUNS;i++){ fRuns[i]=0; pRuns[i]=0; dRuns[i]=0; }
@@ -78,7 +77,7 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
         lastTime = now;
 
         // --- Filtered velocity calculation
-        double currentPos = shooterRight.getCurrentPosition();
+        double currentPos = shooterBottom.getCurrentPosition();
         double rawVel = (currentPos - lastEncoder)/dt;
         lastEncoder = currentPos;
         filteredVelocity += (rawVel - filteredVelocity)*FILTER_ALPHA;
@@ -88,8 +87,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                 // ramp to startup power
                 motorPower += 0.005;
                 motorPower = Math.min(motorPower, STARTUP_POWER);
-                shooterLeft.setPower(motorPower);
-                shooterRight.setPower(motorPower);
+                shooterTop.setPower(motorPower);
+                shooterBottom.setPower(motorPower);
 
                 if(motorPower >= STARTUP_POWER){
                     stage = Stage.RECORD_VELOCITY;
@@ -109,8 +108,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
 
                 // Hold fixed power, no PID used
                 motorPower = STARTUP_POWER;
-                shooterLeft.setPower(motorPower);
-                shooterRight.setPower(motorPower);
+                shooterTop.setPower(motorPower);
+                shooterBottom.setPower(motorPower);
 
                 if(velocitySamples >= 10){
                     // compute target velocity
@@ -118,8 +117,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
 
                     // reset everything for PID tuning
                     motorPower = 0;
-                    shooterLeft.setPower(0);
-                    shooterRight.setPower(0);
+                    shooterTop.setPower(0);
+                    shooterBottom.setPower(0);
                     kF = kP = kD = 0;
                     shooterPID.reset();
 
@@ -132,8 +131,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                 double outF = shooterPID.update(targetVelocity, filteredVelocity);
                 motorPower = Range.clip(outF, 0, 1);
                 if(motorPower > MAX_SAFE_POWER){ restartRun("F"); break; }
-                shooterLeft.setPower(motorPower);
-                shooterRight.setPower(motorPower);
+                shooterTop.setPower(motorPower);
+                shooterBottom.setPower(motorPower);
 
                 kF += COEFF_STEP;
                 if(Math.abs(filteredVelocity-targetVelocity)<VELOCITY_ERROR &&
@@ -141,8 +140,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                     fRuns[currentRun] = kF;
                     stage = Stage.TUNE_P;
                     motorPower = 0;
-                    shooterLeft.setPower(0);
-                    shooterRight.setPower(0);
+                    shooterTop.setPower(0);
+                    shooterBottom.setPower(0);
                 }
                 break;
 
@@ -151,8 +150,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                 double outP = shooterPID.update(targetVelocity, filteredVelocity);
                 motorPower = Range.clip(outP, 0, 1);
                 if(motorPower > MAX_SAFE_POWER){ restartRun("P"); break; }
-                shooterLeft.setPower(motorPower);
-                shooterRight.setPower(motorPower);
+                shooterTop.setPower(motorPower);
+                shooterBottom.setPower(motorPower);
 
                 kP += COEFF_STEP;
                 if(Math.abs(filteredVelocity-targetVelocity)<VELOCITY_ERROR &&
@@ -160,8 +159,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                     pRuns[currentRun] = kP;
                     stage = Stage.TUNE_D;
                     motorPower = 0;
-                    shooterLeft.setPower(0);
-                    shooterRight.setPower(0);
+                    shooterTop.setPower(0);
+                    shooterBottom.setPower(0);
                 }
                 break;
 
@@ -170,8 +169,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                 double outD = shooterPID.update(targetVelocity, filteredVelocity);
                 motorPower = Range.clip(outD, 0, 1);
                 if(motorPower > MAX_SAFE_POWER){ restartRun("D"); break; }
-                shooterLeft.setPower(motorPower);
-                shooterRight.setPower(motorPower);
+                shooterTop.setPower(motorPower);
+                shooterBottom.setPower(motorPower);
 
                 kD += COEFF_STEP;
                 if(Math.abs(filteredVelocity-targetVelocity)<VELOCITY_ERROR &&
@@ -179,8 +178,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                     dRuns[currentRun] = kD;
                     stage = Stage.REST;
                     motorPower = 0;
-                    shooterLeft.setPower(0);
-                    shooterRight.setPower(0);
+                    shooterTop.setPower(0);
+                    shooterBottom.setPower(0);
                     restStartTime = now;
                 }
                 break;
@@ -198,8 +197,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
                 break;
 
             case COMPLETE:
-                shooterLeft.setPower(0);
-                shooterRight.setPower(0);
+                shooterTop.setPower(0);
+                shooterBottom.setPower(0);
                 break;
         }
 
@@ -222,8 +221,8 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
         telemetry.addData("Warning", coeff+" exceeded MAX_SAFE_POWER! Restarting run "+(currentRun+1));
         telemetry.update();
         motorPower = 0;
-        shooterLeft.setPower(0);
-        shooterRight.setPower(0);
+        shooterTop.setPower(0);
+        shooterBottom.setPower(0);
         kF = kP = kD = 0;
         shooterPID.reset();
         stage = Stage.STARTUP;
@@ -240,7 +239,7 @@ public class UltimateAutoTunerOuttakeTeleOp extends OpMode {
 
     @Override
     public void stop(){
-        shooterLeft.setPower(0);
-        shooterRight.setPower(0);
+        shooterTop.setPower(0);
+        shooterBottom.setPower(0);
     }
 }

@@ -18,18 +18,18 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 public class Constants
 {
     public static FollowerConstants followerConstants = new FollowerConstants()
-            .mass(7.711)
-            .forwardZeroPowerAcceleration(-34.87862)
-            .lateralZeroPowerAcceleration(-55.20439)
-            .useSecondaryTranslationalPIDF(true)
-            .useSecondaryDrivePIDF(true)
-            .useSecondaryHeadingPIDF(false)
-            .centripetalScaling(0.0005)
-            .holdPointTranslationalScaling(0.99)
-            .holdPointHeadingScaling(0.75)
-            .turnHeadingErrorThreshold(0.017453)
-            .drivePIDFCoefficients(new FilteredPIDFCoefficients(0.25,0.0,0.001,0.6,0.01))
-            .secondaryDrivePIDFCoefficients(new FilteredPIDFCoefficients(0.02,0,0.00001,0.6,0.01));;
+            .mass(10.9769353);
+            //.forwardZeroPowerAcceleration(-34.87862)
+            //.lateralZeroPowerAcceleration(-55.20439)
+//            .useSecondaryTranslationalPIDF(true)
+//            .useSecondaryDrivePIDF(true)
+//            .useSecondaryHeadingPIDF(false)
+//            .centripetalScaling(0.0005)
+//            .holdPointTranslationalScaling(0.99)
+//            .holdPointHeadingScaling(0.75)
+//            .turnHeadingErrorThreshold(0.017453)
+//            .drivePIDFCoefficients(new FilteredPIDFCoefficients(0.25,0.0,0.001,0.6,0.01))
+//            .secondaryDrivePIDFCoefficients(new FilteredPIDFCoefficients(0.02,0,0.00001,0.6,0.01));
 
     public static PathConstraints pathConstraints = new PathConstraints(0.99, 100, 1, 1);
 
@@ -47,15 +47,15 @@ public class Constants
             .rightRearMotorName("rightBack")
             .leftRearMotorName("leftBack")
             .leftFrontMotorName("leftFront")
-            .leftFrontMotorDirection(DcMotorSimple.Direction.FORWARD)
-            .leftRearMotorDirection(DcMotorSimple.Direction.REVERSE)
-            .rightFrontMotorDirection(DcMotorSimple.Direction.REVERSE)
-            .rightRearMotorDirection(DcMotorSimple.Direction.FORWARD)
-            .xVelocity(75.51342)
-            .yVelocity(61.32993);
+            .leftFrontMotorDirection(DcMotorSimple.Direction.REVERSE)
+            .leftRearMotorDirection(DcMotorSimple.Direction.FORWARD)
+            .rightFrontMotorDirection(DcMotorSimple.Direction.FORWARD)
+            .rightRearMotorDirection(DcMotorSimple.Direction.REVERSE);
+            //.xVelocity(75.51342)
+            //.yVelocity(61.32993);
     public static PinpointConstants localizerConstants = new PinpointConstants()
-            .forwardPodY(-5)
-            .strafePodX(0.5)
+                    .forwardPodY(6.5)
+                    .strafePodX(-6.5)
             .distanceUnit(DistanceUnit.INCH)
             .hardwareMapName("pinpoint")
             .encoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD)

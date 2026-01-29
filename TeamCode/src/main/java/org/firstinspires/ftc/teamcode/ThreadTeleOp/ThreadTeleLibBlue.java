@@ -11,7 +11,6 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.IMU;
-import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
@@ -24,7 +23,7 @@ public abstract class ThreadTeleLibBlue extends OpMode {
 
     // --- Hardware Devices ---
     protected DcMotor leftFront, leftBack, rightFront, rightBack, intake;
-    protected DcMotorEx outtakeLeft, outtakeRight;
+    protected DcMotorEx outtakeTop, outtakeBottom;
     protected Limelight3A limelight;
     protected IMU imu;
 
@@ -32,13 +31,13 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     protected PIDController headingPidController;
 
     // --- Drive / Vision Constants ---
-    public static double STEER_KP = 0.03;
+    public static double STEER_KP = 0.025;
     public static double STEER_KI = 0.0;
     public static double STEER_KD = 0.003;
     public static double MAX_AUTO_STEER = 0.75;
 
     // --- Shooter Constants ---
-    public static double DEFAULT_SHOOTER_POWER = 0.85;
+    public static double DEFAULT_SHOOTER_POWER = 0.78;
 
     // --------------------------
     // TA → POWER LOOKUP TABLE
@@ -47,9 +46,9 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     HashMap<Double, Double> taPowerTable = new HashMap<Double, Double>() {{
         put(0.26, 1.00);   // far
         put(.70, 0.935);
-        put(1.3, 0.85);
-        put(2.18, 0.79);
-        put(2.56, 0.78);   // close
+        put(1.3, 0.855);
+        put(2.18, 0.795);
+        put(2.56, 0.785);   // close
     }};
 
     public static RevHubOrientationOnRobot.LogoFacingDirection LOGO_DIR =
@@ -67,8 +66,8 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         rightFront = hardwareMap.get(DcMotor.class, "rightFront");
         rightBack = hardwareMap.get(DcMotor.class, "rightBack");
         intake = hardwareMap.get(DcMotor.class, "intake");
-        outtakeLeft = hardwareMap.get(DcMotorEx.class, "outtakeLeft");
-        outtakeRight = hardwareMap.get(DcMotorEx.class, "outtakeRight");
+        outtakeTop = hardwareMap.get(DcMotorEx.class, "outtakeTop");
+        outtakeBottom = hardwareMap.get(DcMotorEx.class, "outtakeBottom");
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         imu = hardwareMap.get(IMU.class, "imu");
 
@@ -80,16 +79,16 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
-        outtakeLeft.setDirection(DcMotorEx.Direction.REVERSE);
-        outtakeRight.setDirection(DcMotorEx.Direction.FORWARD);
+        outtakeTop.setDirection(DcMotorEx.Direction.REVERSE);
+        outtakeBottom.setDirection(DcMotorEx.Direction.FORWARD);
 
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        outtakeLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        outtakeRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        outtakeTop.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        outtakeBottom.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         imu.initialize(
                 new IMU.Parameters(
@@ -111,7 +110,7 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     protected void runArcadeDrive() {
         telemetry.addData("Drive Mode", "Arcade");
         double y = -gamepad1.left_stick_y;
-        double x = gamepad1.left_stick_x;
+        double x = -gamepad1.left_stick_x;
         double rx = -gamepad1.right_stick_x;
         applyDrivePowers(x, y, rx);
         updateLimelightTelemetry();
@@ -200,17 +199,17 @@ public abstract class ThreadTeleLibBlue extends OpMode {
 
             shooterPower = Range.clip(shooterPower, 0.2, 1.0);
 
-            outtakeLeft.setPower(shooterPower);
-            outtakeRight.setPower(shooterPower);
+            outtakeTop.setPower(shooterPower);
+            outtakeBottom.setPower(shooterPower);
 
             telemetry.addData("Shooter Power", shooterPower);
 
         } else if (gamepad2.y) {
-            outtakeLeft.setPower(-1.0);
-            outtakeRight.setPower(-1.0);
+            outtakeTop.setPower(-1.0);
+            outtakeBottom.setPower(-1.0);
         } else {
-            outtakeLeft.setPower(0);
-            outtakeRight.setPower(0);
+            outtakeTop.setPower(0);
+            outtakeBottom.setPower(0);
         }
     }
 
@@ -260,8 +259,8 @@ public abstract class ThreadTeleLibBlue extends OpMode {
         rightFront.setPower(0);
         rightBack.setPower(0);
         intake.setPower(0);
-        outtakeLeft.setPower(0);
-        outtakeRight.setPower(0);
+        outtakeTop.setPower(0);
+        outtakeBottom.setPower(0);
         limelight.stop();
     }
 }
