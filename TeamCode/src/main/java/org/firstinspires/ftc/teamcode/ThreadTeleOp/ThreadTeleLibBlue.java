@@ -49,7 +49,7 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     // Top wheel PIDF
     public static double TOP_kP = 0.025;
     public static double TOP_kI = 0.0;
-    public static double TOP_kD = 0.0000010;
+    public static double TOP_kD = 0.00010;
     public static double TOP_kF = 0.00005;
 
     private PIDFController topPIDF;
@@ -62,8 +62,10 @@ public abstract class ThreadTeleLibBlue extends OpMode {
 
     // ================= TA → VELOCITY TABLE =================
     HashMap<Double, Double> taVelocityTable = new HashMap<Double, Double>() {{
-        put(0.278, 1200.0);// far
-        put(0.948,775.0);
+        put(0.278, 1150.0);// far
+        put(0.6152373272925615, 780.0);
+        put(0.948,760.0);
+        put(1.376128476113081, 745.0);
         put(1.8927112221717834, 730.0);
         put(2.0763, 730.0);   // close
     }};

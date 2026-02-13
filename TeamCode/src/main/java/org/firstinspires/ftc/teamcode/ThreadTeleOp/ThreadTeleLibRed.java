@@ -16,11 +16,12 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.teamcode.robotControl.PIDController;
-import org.firstinspires.ftc.teamcode.robotControl.VelocityPIDFController;
+
+import com.seattlesolvers.solverslib.controller.PIDFController;
 
 import java.util.HashMap;
 
+@Configurable
 @Config
 public abstract class ThreadTeleLibRed extends OpMode {
 
@@ -32,27 +33,41 @@ public abstract class ThreadTeleLibRed extends OpMode {
     protected Limelight3A limelight;
     protected IMU imu;
 
-    // ================= CONTROLLERS (KEPT FOR JUDGES) =================
-    protected PIDController headingPidController;
-    protected VelocityPIDFController outtakeTopPIDF;
-    protected VelocityPIDFController outtakeBottomPIDF;
-
     // ================= DRIVE CONSTANTS =================
-    public static double STEER_KP = 0.015;
+    public static double STEER_KP = 0.03;
     public static double STEER_KI = 0.0;
     public static double STEER_KD = 0.003;
     public static double MAX_AUTO_STEER = 0.75;
 
+    // ================= PIDF COEFFICIENTS (Dashboard Editable) =================
+    // Bottom wheel PIDF
+    public static double BOTTOM_kP = 0.028;
+    public static double BOTTOM_kI = 0.0;
+    public static double BOTTOM_kD = 0.00010;
+    public static double BOTTOM_kF = 0.00005;
+
+    // Top wheel PIDF
+    public static double TOP_kP = 0.025;
+    public static double TOP_kI = 0.0;
+    public static double TOP_kD = 0.00010;
+    public static double TOP_kF = 0.00005;
+
+    private PIDFController topPIDF;
+    private PIDFController bottomPIDF;
+
     // ================= SHOOTER CONSTANTS =================
-    public static double SHOOTER_HOLD_POWER = 0;
+    public static double DEFAULT_VELOCITY_NO_TARGET = 750;
+    public static double HOLD_POWER_EQUIVALENT = 0.1;
+    public static double MAX_TICKS_PER_SEC = 6000;
 
-    // 👉 NEW: dashboard-editable power when Limelight has NO target
-    public static double DEFAULT_SHOOTER_POWER_NO_TARGET = 0.75;
-
-    // ================= TA → POWER TABLE =================
-    HashMap<Double, Double> taPowerTable = new HashMap<Double, Double>() {{
-        put(0.85, .82); //ta, power  <-far
-        put(2.91, 0.725); // <- close
+    // ================= TA → VELOCITY TABLE =================
+    HashMap<Double, Double> taVelocityTable = new HashMap<Double, Double>() {{
+        put(0.278, 1150.0);// far
+        put(0.6152373272925615, 780.0);
+        put(0.948,760.0);
+        put(1.376128476113081, 745.0);
+        put(1.8927112221717834, 730.0);
+        put(2.0763, 730.0);   // close
     }};
 
     // ================= INIT =================
@@ -76,11 +91,10 @@ public abstract class ThreadTeleLibRed extends OpMode {
         outtakeBottom = hardwareMap.get(DcMotorEx.class, "outtakeBottom");
 
         transferGate = hardwareMap.get(Servo.class, "transferGate");
-
         limelight = hardwareMap.get(Limelight3A.class, "limelight");
         imu = hardwareMap.get(IMU.class, "imu");
 
-        // ================= MOTOR DIRECTIONS =================
+        // Directions
         leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
         leftBack.setDirection(DcMotorSimple.Direction.FORWARD);
         rightFront.setDirection(DcMotorSimple.Direction.FORWARD);
@@ -92,44 +106,40 @@ public abstract class ThreadTeleLibRed extends OpMode {
         outtakeTop.setDirection(DcMotorSimple.Direction.FORWARD);
         outtakeBottom.setDirection(DcMotorSimple.Direction.FORWARD);
 
-        // ================= ZERO POWER =================
+        // Zero power
         leftFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         leftBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        intakeTop.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        intakeBottom.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-
         outtakeTop.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         outtakeBottom.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        // ================= LIMELIGHT =================
+        outtakeTop.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        outtakeBottom.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+
+        // PIDF
+        topPIDF = new PIDFController(TOP_kP, TOP_kI, TOP_kD, TOP_kF);
+        bottomPIDF = new PIDFController(BOTTOM_kP, BOTTOM_kI, BOTTOM_kD, BOTTOM_kF);
+
+        // Limelight
         limelight.setPollRateHz(100);
         limelight.start();
         limelight.pipelineSwitch(1);
 
-        // ================= IMU =================
+        // IMU
         imu.initialize(new IMU.Parameters(
                 new RevHubOrientationOnRobot(
                         RevHubOrientationOnRobot.LogoFacingDirection.LEFT,
                         RevHubOrientationOnRobot.UsbFacingDirection.UP
                 )
         ));
-
-        // ================= CONTROLLERS =================
-        headingPidController = new PIDController(STEER_KP, STEER_KI, STEER_KD, 100);
-        outtakeTopPIDF = new VelocityPIDFController(0.004, 0, 0.0002, 0.00013);
-        outtakeBottomPIDF = new VelocityPIDFController(0.004, 0, 0.0002, 0.00013);
-
-        telemetry.addLine("ThreadTeleLibBlue Initialized");
-        telemetry.update();
     }
 
     // ================= DRIVE =================
     protected void runArcadeDrive() {
-        double y = -gamepad1.left_stick_y;
-        double x = gamepad1.left_stick_x;
+        double y = gamepad1.left_stick_y;
+        double x = -gamepad1.left_stick_x;
         double rx = -gamepad1.right_stick_x;
         applyDrive(x, y, rx);
         updateLimelightTelemetry();
@@ -147,7 +157,7 @@ public abstract class ThreadTeleLibRed extends OpMode {
         LLResult result = limelight.getLatestResult();
         if (result != null && result.isValid()) {
             turnCorrection = Range.clip(
-                    headingPidController.update(-result.getTx()),
+                    (-result.getTx()) * STEER_KP,
                     -MAX_AUTO_STEER,
                     MAX_AUTO_STEER
             );
@@ -178,74 +188,77 @@ public abstract class ThreadTeleLibRed extends OpMode {
     // ================= MECHANISMS =================
     protected void handleMechanisms() {
 
-        // ---------- Intake ----------
+        // Intake
         if (gamepad1.right_bumper) {
             intakeTop.setPower(1);
             intakeBottom.setPower(1);
         } else if (gamepad1.right_trigger > 0.1) {
-            intakeTop.setPower(-1);
-            intakeBottom.setPower(-1);
+            intakeTop.setPower(-.3);
+            intakeBottom.setPower(-.3);
         } else {
             intakeTop.setPower(0);
             intakeBottom.setPower(0);
         }
 
-        if (gamepad1.right_bumper && !gamepad1.left_bumper) {
-            transferGate.setPosition(1);
-        } else {
-            transferGate.setPosition(0.5);
-        }
-
-        // ---------- Shooter ----------
+        // Shooter velocity logic
         boolean shooterActive = gamepad1.left_bumper;
-        double shooterPower = SHOOTER_HOLD_POWER;
+        double targetVelocity;
 
         LLResult result = limelight.getLatestResult();
 
         if (shooterActive) {
+            transferGate.setPosition(1);
+
             if (result != null && result.isValid()) {
-                shooterPower = getPowerFromTa(result.getTa());
+                targetVelocity = getVelocityFromTa(result.getTa());
             } else {
-                shooterPower = DEFAULT_SHOOTER_POWER_NO_TARGET;
+                targetVelocity = DEFAULT_VELOCITY_NO_TARGET;
             }
-        } else if(gamepad1.right_trigger >0.1) {
-            outtakeTop.setPower(-1);
-            outtakeBottom.setPower(-1);
+        } else {
+            transferGate.setPosition(0);
+            targetVelocity = HOLD_POWER_EQUIVALENT * MAX_TICKS_PER_SEC;
         }
 
-        if (gamepad1.a){
-            outtakeTop.setPower(.54);
-            outtakeBottom.setPower(.54);
-        }
+        topPIDF.setPIDF(TOP_kP, TOP_kI, TOP_kD, TOP_kF);
+        bottomPIDF.setPIDF(BOTTOM_kP, BOTTOM_kI, BOTTOM_kD, BOTTOM_kF);
 
-        outtakeTop.setPower(shooterActive ? shooterPower+.05 : SHOOTER_HOLD_POWER+.1);
-        outtakeBottom.setPower(shooterActive ? shooterPower : SHOOTER_HOLD_POWER);
+        double currentTopVel = outtakeTop.getVelocity();
+        double currentBottomVel = outtakeBottom.getVelocity();
 
-        telemetry.addData("Shooter Active", shooterActive);
-        telemetry.addData("Shooter Power", shooterPower);
+        double topPower = Range.clip(topPIDF.calculate(currentTopVel, targetVelocity), -1, 1);
+        double bottomPower = Range.clip(bottomPIDF.calculate(currentBottomVel, targetVelocity), -1, 1);
+
+        outtakeTop.setPower(topPower);
+        outtakeBottom.setPower(bottomPower);
+
+        telemetry.addData("Top Velocity", currentTopVel);
+        telemetry.addData("Bottom Velocity", currentBottomVel);
+        telemetry.addData("Target Velocity", targetVelocity);
+        if (result != null && result.isValid())
+            telemetry.addData("TA", result.getTa());
     }
 
-    // ================= TA LOOKUP =================
-    private double getPowerFromTa(double ta) {
-        Double[] keys = taPowerTable.keySet().toArray(new Double[0]);
+    private double getVelocityFromTa(double ta) {
+
+        Double[] keys = taVelocityTable.keySet().toArray(new Double[0]);
         java.util.Arrays.sort(keys);
 
-        if (ta <= keys[0]) return taPowerTable.get(keys[0]);
-        if (ta >= keys[keys.length - 1]) return taPowerTable.get(keys[keys.length - 1]);
+        if (ta <= keys[0]) return taVelocityTable.get(keys[0]);
+        if (ta >= keys[keys.length - 1]) return taVelocityTable.get(keys[keys.length - 1]);
 
         for (int i = 0; i < keys.length - 1; i++) {
             double low = keys[i];
             double high = keys[i + 1];
             if (ta >= low && ta <= high) {
                 double t = (ta - low) / (high - low);
-                return taPowerTable.get(low) +
-                        t * (taPowerTable.get(high) - taPowerTable.get(low));
+                return taVelocityTable.get(low) +
+                        t * (taVelocityTable.get(high) - taVelocityTable.get(low));
             }
         }
-        return DEFAULT_SHOOTER_POWER_NO_TARGET;
+
+        return DEFAULT_VELOCITY_NO_TARGET;
     }
 
-    // ================= LIMELIGHT =================
     private void updateLimelightTelemetry() {
         LLResult result = limelight.getLatestResult();
 
@@ -263,20 +276,14 @@ public abstract class ThreadTeleLibRed extends OpMode {
         return result != null && result.isValid();
     }
 
-    // ================= STOP =================
     @Override
     public void stop() {
         leftFront.setPower(0);
         leftBack.setPower(0);
         rightFront.setPower(0);
         rightBack.setPower(0);
-
-        intakeTop.setPower(0);
-        intakeBottom.setPower(0);
-
         outtakeTop.setPower(0);
         outtakeBottom.setPower(0);
-
         limelight.stop();
     }
 }
