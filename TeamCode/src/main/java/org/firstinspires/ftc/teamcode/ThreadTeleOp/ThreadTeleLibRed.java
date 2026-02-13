@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode.ThreadTeleOp;
 
 import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.limelightvision.LLResult;
@@ -20,7 +21,7 @@ import org.firstinspires.ftc.teamcode.robotControl.VelocityPIDFController;
 
 import java.util.HashMap;
 
-@Configurable
+@Config
 public abstract class ThreadTeleLibRed extends OpMode {
 
     // ================= HARDWARE =================
