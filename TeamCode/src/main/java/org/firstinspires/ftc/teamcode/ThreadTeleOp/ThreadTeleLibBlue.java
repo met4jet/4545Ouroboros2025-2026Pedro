@@ -63,7 +63,8 @@ public abstract class ThreadTeleLibBlue extends OpMode {
     // ================= TA → VELOCITY TABLE =================
     HashMap<Double, Double> taVelocityTable = new HashMap<Double, Double>() {{
         put(0.278, 1150.0);// far
-        put(0.6152373272925615, 780.0);
+        put(0.6152373272925615, 770.0);
+        put(0.865, 765.0);
         put(0.948,760.0);
         put(1.376128476113081, 745.0);
         put(1.8927112221717834, 730.0);
